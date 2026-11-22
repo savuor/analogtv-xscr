@@ -189,7 +189,7 @@ public:
   // if set, some portion of noise is added before channel switch
   int channel_change_cycles;
 
-  Receiver(int seed);
+  Receiver(uint64_t seed);
 
   // returns rx_signal_level
   void receive(double noiselevel, bool switchChannel, const std::vector<AnalogReception>& receptions, std::vector<float>& rx_signal);
@@ -285,7 +285,7 @@ private:
 
 public:
 
-  AnalogTV(int seed = 0);
+  AnalogTV(uint64_t seed = 0);
   void configure(int outWidth, int outHeight);
   void draw_signal(const std::vector<float>& rx_signal, double rx_signal_level, cv::Mat4b outBuffer);
 
@@ -318,7 +318,7 @@ public:
   std::vector<float> rxSignal;
   cv::Mat4b outBuffer;
 
-  SetTopBox(int seed, int outWidth, int outHeight);
+  SetTopBox(uint64_t seed, int outWidth, int outHeight);
 
   void setKnobs(const Knobs& knobs);
   cv::Mat4b draw(double noiselevel, bool switchChannel, const std::vector<AnalogReception>& receptions);

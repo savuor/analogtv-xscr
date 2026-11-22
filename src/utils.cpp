@@ -77,13 +77,13 @@ ParametricString ParametricString::parse(const std::string& desc)
 
 cv::Mat drawTime(double time)
 {
-  int hours = time / 3600.0;
+  int hours = (int)(time / 3600.0);
   time -= hours * 3600.0;
-  int minutes = time / 60.0;
+  int minutes = (int)(time / 60.0);
   time -= minutes * 60.0;
-  int secs = time;
+  int secs = (int)(time);
   time -= secs;
-  int msecs = time * 1000.0;
+  int msecs = (int)(time * 1000.0);
   std::string text = cv::format("%02d:%02d:%02d.%03d", hours, minutes, secs, msecs);
   int baseline = 0;
   const double scale = 1.0;

@@ -17,7 +17,7 @@ const double POWERDOWN_DURATION = 1.0;  /* Only used here */
 // why const ref to sources does not work?
 void RandomControl::createChannels(const std::vector<std::shared_ptr<atv::Source>> sources)
 {
-  size_t nChannels = std::max(sources.size() * 2UL, 6UL);
+  size_t nChannels = std::max((unsigned long)(sources.size()) * 2UL, 6UL);
 
   this->chanSettings = { };
   for (size_t i = 0; i < nChannels; i++)
@@ -172,9 +172,9 @@ void RandomControl::run()
   this->lastBrightness = -std::numeric_limits<double>::max();
 
   this->frameCounter = 0;
-  this->lastFrame = this->fps * this->duration;
-  this->powerUpLastFrame = POWERUP_DURATION * this->fps;
-  this->fadeOutFirstFrame = (this->duration - POWERDOWN_DURATION) * this->fps;
+  this->lastFrame = (int)(this->fps * this->duration);
+  this->powerUpLastFrame = (int)(POWERUP_DURATION * this->fps);
+  this->fadeOutFirstFrame = (int)((this->duration - POWERDOWN_DURATION) * this->fps);
 
   // for channel switching
   this->channelLastFrame = 0;
@@ -232,7 +232,7 @@ Control::Operation RandomControl::getNext()
     if (this->frameCounter >= this->channelLastFrame)
     {
       /* 1 - 7 sec */
-      this->channelLastFrame = frameCounter + this->fps * (1 + this->rng.uniform(0.0, 6.0));
+      this->channelLastFrame = frameCounter + (int)(this->fps * (1 + this->rng.uniform(0.0, 6.0)));
 
       this->channel = this->rng() % this->chanSettings.size();
 

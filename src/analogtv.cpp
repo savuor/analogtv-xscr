@@ -136,17 +136,17 @@ void AnalogTV::configure(int _outWidth, int _outHeight)
      If it's very close (2.5%) to a multiple of VISLINES, make it exact
      For example, it maps 1024 => 1000.
    */
-  float percent = 0.15;
-  float min_ratio =  4.0 / 3.0 * (1 - percent);
-  float max_ratio = 16.0 / 9.0 * (1 + percent);
-  float crazy_min_ratio = 10;
-  float crazy_max_ratio = 1/crazy_min_ratio;
-  float ratio;
-  float height_snap=0.025;
+  double percent = 0.15;
+  double min_ratio =  4.0 / 3.0 * (1 - percent);
+  double max_ratio = 16.0 / 9.0 * (1 + percent);
+  double crazy_min_ratio = 10.0;
+  double crazy_max_ratio = 1.0/crazy_min_ratio;
+  double ratio;
+  double height_snap = 0.025;
 
   int hlim = this->outHeight;
   int wlim = this->outWidth;
-  ratio = wlim / (float) hlim;
+  ratio = wlim / (double) hlim;
 
   min_ratio = 0;
   max_ratio = 10;
@@ -168,13 +168,13 @@ void AnalogTV::configure(int _outWidth, int _outHeight)
     }
   else if (ratio >= max_ratio)
     {
-      wlim = hlim*max_ratio;
+      wlim = (int)(hlim*max_ratio);
       // debug mode
       Log::write(3, "size: center H: " + debugPrint1 + debugPrint2 + debugPrint3);
     }
   else /* ratio <= min_ratio */
     {
-      hlim = wlim/min_ratio;
+      hlim = (int)(wlim/min_ratio);
       // debug mode
       Log::write(3, "size: center V: " + debugPrint1 + debugPrint2 + debugPrint3);
     }
@@ -211,7 +211,7 @@ void AnalogTV::configure(int _outWidth, int _outHeight)
   }
 }
 
-AnalogTV::AnalogTV(int seed) :
+AnalogTV::AnalogTV(uint64_t seed) :
   agclevel(),
 
   usewidth(),
@@ -269,7 +269,7 @@ AnalogTV::AnalogTV(int seed) :
 
   for (int i = 0; i < ANALOGTV_CV_MAX; i++)
   {
-    int intensity = pow(i / 256.0, 0.8) * 65535.0; /* gamma correction */
+    int intensity = (int)(pow(i / 256.0, 0.8) * 65535.0); /* gamma correction */
     intensity = std::min(intensity, 65535);
     this->gamma_correction_table[i] = intensity >> 8;
   }
@@ -341,8 +341,8 @@ void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, int lineno, unsi
 
     if (colormode)
     {
-      multiq2[0] = (cb_i * this->tint_i - cb_q * this->tint_q) * this->color_control;
-      multiq2[1] = (cb_q * this->tint_i + cb_i * this->tint_q) * this->color_control;
+      multiq2[0] = float(cb_i * this->tint_i - cb_q * this->tint_q) * this->color_control;
+      multiq2[1] = float(cb_q * this->tint_i + cb_i * this->tint_q) * this->color_control;
       multiq2[2] = -multiq2[0];
       multiq2[3] = -multiq2[1];
     }
@@ -371,7 +371,7 @@ void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, int lineno, unsi
   delayPtr = ANALOGTV_PIC_LEN - MAXDELAY;
   for (int i = 0; i < 24; i++) delay[delayPtr + i]=0.0;
 
-  float brightadd = this->brightness_control * 100.0 - ANALOGTV_BLACK_LEVEL;
+  float brightadd = this->brightness_control * 100.0f - ANALOGTV_BLACK_LEVEL;
 
   for (int i = start; i < end; i++, delayPtr--)
   {
@@ -452,10 +452,10 @@ void AnalogTV::setup_frame(double rx_signal_level)
   {
     /* Horizontal sync during vertical sync instability. */
 
-    this->horiz_desync += -0.10*(this->horiz_desync-3.0) +
-                          this->rng.uniform(-0x80, 0x80) *
-                          this->rng.uniform(-0x80, 0x80) *
-                          this->rng.uniform(-0x80, 0x80) * 0.000001;
+    this->horiz_desync += (float)(-0.10*(this->horiz_desync-3.0) +
+                                  this->rng.uniform(-0x80, 0x80) *
+                                  this->rng.uniform(-0x80, 0x80) *
+                                  this->rng.uniform(-0x80, 0x80) * 0.000001);
   }
 
   /* let's leave it to process shrinkpulse */
@@ -465,7 +465,7 @@ void AnalogTV::setup_frame(double rx_signal_level)
   }
 
   if (std::abs(rx_signal_level) > std::numeric_limits<double>::epsilon())
-    this->agclevel = 1.0/rx_signal_level;
+    this->agclevel = (float)(1.0/rx_signal_level);
 
 //TODO: make logs
   // printf("filter: ");
@@ -552,7 +552,7 @@ void AnalogTV::sync(const std::vector<float>& rx_signal)
 
       for (int i = 0; i < 4; i++)
       {
-        tot += this->cb_phase[i] * this->cb_phase[i];
+        tot += (float)(this->cb_phase[i] * this->cb_phase[i]);
       }
       cbgain = 32.0f/sqrtf(tot);
 
@@ -687,7 +687,7 @@ void Receiver::init_signal(double noiselevel, unsigned start, unsigned end, unsi
 {
   unsigned int fastrnd = rnd_seek(FASTRND_A, FASTRND_C, randVal, start);
 
-  float noiseSize = sqrt(noiselevel*150);
+  float noiseSize = (float)(sqrt(noiselevel*150));
 
   float nm1 = getUniformSymmetrical(fastrnd, noiseSize);
   float nm2;
@@ -716,9 +716,9 @@ void Receiver::transit_channels(const AnalogReception& rec, unsigned start, int 
   unsigned int fastrnd = rnd_seek(FASTRND_A, FASTRND_C, randVal, start);
 
   const float noise_decay = 0.99995f;
-  float noise_ampl = 1.3f * powf(noise_decay, start);
+  float noise_ampl = 1.3f * powf(noise_decay, (float)start);
 
-  float level = rec.level;
+  float level = (float)(rec.level);
   for (int i = start; i < skip + (int)start; i++)
   {
     float noise = getUniformSymmetrical(fastrnd, 50.f);
@@ -736,7 +736,7 @@ void Receiver::add_signal(const AnalogReception& rec, unsigned start, unsigned e
   assert(((int)end - (int)start - skip) % 4 == 0);
 
   const signed char* signal = rec.input.sigMat[0];
-  float level = rec.level;
+  float level = (float)(rec.level);
 
   float dp[5];
   dp[0]=0.0;
@@ -753,7 +753,7 @@ void Receiver::add_signal(const AnalogReception& rec, unsigned start, unsigned e
                     (int)(signal[sii + 3]));
   }
 
-  float hfloss=rec.hfloss;
+  float hfloss = (float)(rec.hfloss);
   for (int i = (int)start + skip; i < (int)end; i += 4)
   {
     float sig0,sig1,sig2,sig3,sigr;
@@ -771,8 +771,8 @@ void Receiver::add_signal(const AnalogReception& rec, unsigned start, unsigned e
        looks right to me.
     */
 
-    sigr = (dp[1]*rec.ghostfir[0] + dp[2]*rec.ghostfir[1] +
-            dp[3]*rec.ghostfir[2] + dp[4]*rec.ghostfir[3]);
+    sigr = (float)(dp[1]*rec.ghostfir[0] + dp[2]*rec.ghostfir[1] +
+                   dp[3]*rec.ghostfir[2] + dp[4]*rec.ghostfir[3]);
     dp[4]=dp[3]; dp[3]=dp[2]; dp[2]=dp[1]; dp[1]=dp[0];
 
     rx_signal[i + 0] += (sig0 + sigr + sig2 * hfloss) * level;
@@ -796,7 +796,7 @@ void AnalogTV::blast_imagerow(const std::vector<cv::Vec3f>& rgbf, int ytop, int 
     unsigned line = y-ytop;
 
     int   level     = this->leveltable[lineheight][line].index;
-    float levelmult = this->leveltable[lineheight][line].value;
+    float levelmult = (float)(this->leveltable[lineheight][line].value);
 
     if (level_copyfrom[level])
     {
@@ -861,14 +861,14 @@ void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector
 
     float scanwidth = this->width_control * puramp(this->time_since_beginning, 0.5f, 0.3f, 1.0f);
 
-    int scw = this->subwidth * scanwidth;
+    int scw = (int)(this->subwidth * scanwidth);
     if (scw > this->subwidth)
         scw = this->subwidth;
 
     int scl = this->subwidth/2 - scw/2;
     int scr = this->subwidth/2 + scw/2;
 
-    int pixrate = (int)((viswidth*65536.0f*1.0f)/this->subwidth)/scanwidth;
+    int pixrate = (int)((viswidth*65536.0f*1.0f)/this->subwidth/scanwidth);
     int scanstart_i = (int)((middle-viswidth*0.5f)*65536.0f);
     int scanend_i = (ANALOGTV_PIC_LEN-1)*65536;
     int squishright_i = (int)((middle+viswidth*(0.25f + 0.25f * puramp(this->time_since_beginning, 2.0f, 0.0f, 1.1f) - this->squish_control)) *65536.0f);
@@ -948,7 +948,7 @@ void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector
 }
 
 
-Receiver::Receiver(int seed):
+Receiver::Receiver(uint64_t seed):
   rng(seed),
   channel_change_cycles()
 { }
@@ -1033,21 +1033,21 @@ double Receiver::get_rx_signal_level(double noiselevel, const std::vector<Analog
 
 void AnalogTV::set_knobs(const Knobs& knobs)
 {
-    this->tint_control  = knobs.tint;
-    this->color_control = knobs.color;
+    this->tint_control  = (float)(knobs.tint);
+    this->color_control = (float)(knobs.color);
 
-    this->brightness_control = knobs.brightness;
-    this->contrast_control   = knobs.contrast;
-    this->height_control = knobs.height;
-    this->width_control  = knobs.width;
-    this->squish_control = knobs.squish;
+    this->brightness_control = (float)(knobs.brightness);
+    this->contrast_control   = (float)(knobs.contrast);
+    this->height_control = (float)(knobs.height);
+    this->width_control  = (float)(knobs.width);
+    this->squish_control = (float)(knobs.squish);
 
-    this->time_since_beginning = knobs.timeSinceStart;
+    this->time_since_beginning = (float)(knobs.timeSinceStart);
 
-    this->shrinkpulse_probability = knobs.shrinkpulseProbability;
+    this->shrinkpulse_probability = (float)(knobs.shrinkpulseProbability);
 
-    this->horiz_desync  = knobs.horizontalDesync;
-    this->squeezebottom = knobs.squeezeBottom;
+    this->horiz_desync  = (float)(knobs.horizontalDesync);
+    this->squeezebottom = (float)(knobs.squeezeBottom);
 
     this->flutter_horiz_desync = knobs.useFlutterHorizontalDesync;
 }
@@ -1073,8 +1073,8 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
 
   /*bigloadchange=1;
     drawcount=0;*/
-  this->crtload[ANALOGTV_TOP-1] = baseload;
-  this->puheight = puramp(this->time_since_beginning, 2.0, 1.0, 1.3) * this->height_control * (1.125 - 0.125 * puramp(this->time_since_beginning, 2.0, 2.0, 1.1));
+  this->crtload[ANALOGTV_TOP-1] = (float)(baseload);
+  this->puheight = puramp(this->time_since_beginning, 2.0, 1.0, 1.3f) * this->height_control * (1.125f - 0.125f * puramp(this->time_since_beginning, 2.0, 2.0, 1.1f));
 
   this->setup_levels(this->puheight * (double)this->useheight/(double)ANALOGTV_VISLINES);
 
@@ -1084,8 +1084,8 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
      all relevant XML files. But that makes all the colors go really green
      and saturated, so apparently that's not right.  -- jwz, Nov 2020.
    */
-  this->tint_i = -cos((103 + this->tint_control)*M_PI/180);
-  this->tint_q =  sin((103 + this->tint_control)*M_PI/180);
+  this->tint_i = (float)(-cos((103 + this->tint_control)*M_PI/180));
+  this->tint_q = (float)( sin((103 + this->tint_control)*M_PI/180));
 
   for (int lineno = ANALOGTV_TOP; lineno < ANALOGTV_BOT; lineno++)
   {
@@ -1146,13 +1146,13 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
       }
       totsignal *= this->agclevel;
 
-      const int squeeze_bottom_line = ANALOGTV_VISLINES * 0.92;
+      const int squeeze_bottom_line = (int)(ANALOGTV_VISLINES * 0.92);
       int slineno = lineno - ANALOGTV_TOP;
       float squeeze = slineno > squeeze_bottom_line ? (slineno - squeeze_bottom_line)*(lineno - squeeze_bottom_line)*0.001f * this->squeezebottom
                         : 0.0f;
 
       float ncl = 0.95f * this->crtload[lineno-1] +
-                  0.05f*(baseload +
+                  0.05f*((float)(baseload) +
                         (totsignal-30000)/100000.0f +
                         squeeze);
       /*diff = ncl - this->crtload[lineno];*/
@@ -1241,7 +1241,7 @@ void AnalogReception::update(cv::RNG& rng)
 }
 
 
-SetTopBox::SetTopBox(int seed, int outWidth, int outHeight):
+SetTopBox::SetTopBox(uint64_t seed, int outWidth, int outHeight):
   tv(seed), receiver(seed), rxSignal(ANALOGTV_SIGNAL_LEN + 2*ANALOGTV_H), outBuffer(outHeight, outWidth)
 {
   tv.configure(outWidth, outHeight);

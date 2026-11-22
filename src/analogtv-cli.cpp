@@ -34,7 +34,7 @@ struct Params
 
 static void run(Params params)
 {
-  int seed = params.seed;
+  uint64_t seed = params.seed;
   if (params.seed == 0)
   {
     auto tp = std::chrono::high_resolution_clock::now().time_since_epoch();

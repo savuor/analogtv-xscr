@@ -172,7 +172,7 @@ void AnalogInput::load_ximage(const cv::Mat4b& pic_im, const cv::Mat4b& mask_im,
         int fix[4], fiy[4];
         int fqx[4], fqy[4];
         for (int i=0; i<7; i++) fyx[i]=fyy[i]=0;
-        for (int i=0; i<4; i++) fix[i]=fiy[i]=fqx[i]=fqy[i]=0.0;
+        for (int i=0; i<4; i++) fix[i]=fiy[i]=fqx[i]=fqy[i]=0;
 
         signed char* sigRow = this->sigMat[y + ANALOGTV_TOP + yoff];
         for (int x = startx; x < endx; x++)

@@ -337,7 +337,7 @@ std::shared_ptr<Source> Source::create(const atv::ParametricString& desc)
       "vp8", "mov", "wmv", "flv",
       "avi", "mkv"
     };
-    int extIdx = srcStr.find_last_of(".");
+    size_t extIdx = srcStr.find_last_of(".");
     std::string ext = srcStr.substr(extIdx + 1, srcStr.length() - extIdx - 1);
     std::transform(ext.begin(), ext.end(), ext.begin(),
                    [](unsigned char c){ return std::tolower(c); });
