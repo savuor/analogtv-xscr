@@ -163,7 +163,7 @@ AcquiredFrame VideoFileSource::acquireFrame(double time)
   case FrameQueue::Status::NeedSeek:
     // should not happen, but a broken invariant must not turn into an endless seeking
     Log::write(0, "Video file: seek did not provide frame " + std::to_string(index));
-    result.status = FrameStatus::Error;
+    result.status = FrameStatus::Critical;
     break;
   }
 
@@ -463,43 +463,6 @@ FrameQueue::Status FrameQueue::pull(int64_t index, cv::Mat& frame)
 }
 
 
-void CameraFrameMailbox::publishFrame(cv::Mat& frame)
-{
-  std::lock_guard<std::mutex> lock(this->mtx);
-  std::swap(frame, this->latest);
-  this->fresh = true;
-  this->status = FrameStatus::Frame;
-  this->requested = false;
-}
-
-void CameraFrameMailbox::publishStatus(FrameStatus newStatus)
-{
-  std::lock_guard<std::mutex> lock(this->mtx);
-  this->fresh = false;
-  this->status = newStatus;
-  // the first frame after the failure should not wait for the consumer
-  this->requested = true;
-}
-
-AcquiredFrame CameraFrameMailbox::pull()
-{
-  std::lock_guard<std::mutex> lock(this->mtx);
-
-  if (this->fresh)
-  {
-    std::swap(this->latest, this->acquired);
-    this->fresh = false;
-    this->requested = true;
-  }
-
-  AcquiredFrame result;
-  result.status = this->status;
-  if (this->status == FrameStatus::Frame)
-    result.frame = this->acquired;
-  return result;
-}
-
-
 CameraSource::CameraSource(int nCam)
   : VideoSource(),
     nCamera(nCam)
@@ -522,35 +485,43 @@ AcquiredFrame CameraSource::acquireFrame(double /* time */)
 {
   // throws if the camera could not be opened; does not wait for it otherwise
   this->checkOpened();
-  return this->messages.pull();
+
+  std::lock_guard<std::mutex> lock(this->mtx);
+
+  if (this->fresh)
+  {
+    std::swap(this->latest, this->acquired);
+    this->fresh = false;
+  }
+
+  AcquiredFrame result;
+  result.status = this->status;
+  if (this->status == FrameStatus::Frame)
+    result.frame = this->acquired;
+  return result;
 }
 
 void CameraSource::onWorkerCrash()
 {
-  this->messages.publishStatus(FrameStatus::Error);
+  std::lock_guard<std::mutex> lock(this->mtx);
+  this->fresh = false;
+  this->status = FrameStatus::Error;
 }
 
 void CameraSource::workerLoop()
 {
   cv::VideoCapture capture;
+  bool everOpened = false;
+  int reconnectAttempts = 0;
+
   // a spare buffer: it is swapped with the mailbox on every publish, so no pixels are copied
   cv::Mat frame;
-  bool everOpened = false;
+
   bool running = true;
-  std::chrono::milliseconds reconnectDelay = reconnectDelayMin;
-
-  // The camera is lost: shows the error, waits before the next attempt and makes the wait longer each time.
-  // The wait is interrupted if the worker is asked to stop, then it returns false.
-  auto waitBeforeReconnect = [&]() -> bool
-  {
-    this->messages.publishStatus(FrameStatus::Error);
-    auto command = this->commands.waitPopFor(reconnectDelay);
-    reconnectDelay = std::min(reconnectDelay * 2, reconnectDelayMax);
-    return !(command && std::holds_alternative<StopWorker>(*command));
-  };
-
   while (running)
   {
+    std::chrono::milliseconds reconnectDelay = reconnectDelayMin;
+    bool willWaitBeforeReconnect = false;
     if (!this->initializeCapture(capture))
     {
       // a camera that was never opened is a configuration problem: the main thread throws
@@ -560,59 +531,106 @@ void CameraSource::workerLoop()
         return;
       }
 
-      running = waitBeforeReconnect();
-      continue;
+      reconnectAttempts++;
+      willWaitBeforeReconnect = true;
     }
-
-    if (!everOpened)
+    else
     {
-      everOpened = true;
-      this->reportOpened();
-    }
+      if (!everOpened)
+      {
+        everOpened = true;
+        this->reportOpened();
+      }
+      reconnectAttempts = 0;
 
-    int badFrames = 0;
-    bool gotFrames = false;
-    while (running)
-    {
-      auto command = this->commands.tryPop();
-      if (command && std::holds_alternative<StopWorker>(*command))
+      int badFrames = 0;
+      bool captureFailed = false;
+      bool askedToStop = false;
+      while (!askedToStop && !captureFailed)
+      {
+        auto command = this->commands.tryPop();
+        if (command && std::holds_alternative<StopWorker>(*command))
+        {
+          askedToStop = true;
+        }
+        else
+        {
+          if (!capture.grab())
+          {
+            Log::write(0, "VideoSource worker lost the camera: grab() failed");
+            captureFailed = true;
+          }
+          else
+          {
+            // get next frame if it was requested or if we are retrieving all frames
+            if (!retrieveOnlyWhenRequested || !this->fresh)
+            {
+              
+              if (!capture.retrieve(frame))
+              {
+                badFrames++;
+                if (badFrames >= maxBadFrames)
+                {
+                  Log::write(0, "VideoSource worker lost the camera: retrieve() keeps failing");
+                  captureFailed = true;
+                }
+              }
+              else
+              {
+                // worker: puts the frame into the mailbox,
+                // `frame` gets a spare buffer back to retrieve the next frame into
+                {
+                  std::lock_guard<std::mutex> lock(this->mtx);
+                  std::swap(frame, this->latest);
+                  this->fresh = true;
+                  this->status = FrameStatus::Frame;
+                }
+
+                badFrames = 0;
+                reconnectDelay = reconnectDelayMin;
+              }
+            }
+          }
+        }
+      }
+
+      capture.release();
+
+      if (captureFailed)
+      {
+        willWaitBeforeReconnect = true;
+      }
+      if (askedToStop)
       {
         running = false;
-        break;
       }
-
-      if (!capture.grab())
-      {
-        Log::write(0, "VideoSource worker lost the camera: grab() failed");
-        break;
-      }
-
-      if (retrieveOnlyWhenRequested && !this->messages.frameRequested())
-        continue;
-
-      if (!capture.retrieve(frame))
-      {
-        if (++badFrames >= maxBadFrames)
-        {
-          Log::write(0, "VideoSource worker lost the camera: retrieve() keeps failing");
-          break;
-        }
-        continue;
-      }
-      badFrames = 0;
-
-      this->messages.publishFrame(frame);
-      gotFrames = true;
     }
 
-    capture.release();
-    if (running)
+    if (willWaitBeforeReconnect)
     {
-      // the loop was left because of a failure; the camera is reopened in the next iteration,
-      // and the delay starts over only if the camera has worked for a while
-      if (gotFrames)
-        reconnectDelay = reconnectDelayMin;
-      running = waitBeforeReconnect();
+      // The camera is lost: shows the error, waits before the next attempt and makes the wait longer each time.
+      // The wait is interrupted if the worker is asked to stop, then it returns false.
+
+      {
+        std::lock_guard<std::mutex> lock(this->mtx);
+        this->fresh = false;
+        if (reconnectAttempts >= maxReconnectAttempts)
+        {
+          this->status = FrameStatus::Critical;
+          running = false;
+        }
+        else
+        {
+          this->status = FrameStatus::Error;
+        }
+      }
+
+      if (running)
+      {
+        auto command = this->commands.waitPopFor(reconnectDelay);
+        reconnectDelay = std::min(reconnectDelay * 2, reconnectDelayMax);
+        running = !(command && std::holds_alternative<StopWorker>(*command));
+      }
     }
   }
 }
@@ -628,11 +646,12 @@ PlaceholderStyle getPlaceholderStyle(FrameStatus status)
 {
   switch (status)
   {
-  case FrameStatus::Waiting: return {"waiting for source...", cv::Scalar(128, 64, 0)};
-  case FrameStatus::End:     return {"end of video",          cv::Scalar(64, 64, 64)};
-  case FrameStatus::Error:
+  case FrameStatus::Waiting:  return {"waiting for source...", cv::Scalar(128, 64, 0)};
+  case FrameStatus::End:      return {"end of video",          cv::Scalar(64, 64, 64)};
+  case FrameStatus::Error:    return {"capture error :(",      cv::Scalar(0, 0, 128)};
+  case FrameStatus::Critical: return {"capture failed",        cv::Scalar(0, 0, 255)};
   case FrameStatus::Frame:
-  default:                   return {"capture error :(",      cv::Scalar(0, 0, 128)};
+  default:                    return {"capture error :(",      cv::Scalar(0, 0, 128)};
   }
 }
 
