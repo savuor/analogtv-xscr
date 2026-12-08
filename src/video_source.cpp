@@ -163,7 +163,7 @@ AcquiredFrame VideoFileSource::acquireFrame(double time)
   case FrameQueue::Status::NeedSeek:
     // should not happen, but a broken invariant must not turn into an endless seeking
     Log::write(0, "Video file: seek did not provide frame " + std::to_string(index));
-    result.status = FrameStatus::Critical;
+    result.status = FrameStatus::Error;
     break;
   }
 
@@ -614,14 +614,10 @@ void CameraSource::workerLoop()
       {
         std::lock_guard<std::mutex> lock(this->mtx);
         this->fresh = false;
+        this->status = FrameStatus::Error;
         if (reconnectAttempts >= maxReconnectAttempts)
         {
-          this->status = FrameStatus::Critical;
           running = false;
-        }
-        else
-        {
-          this->status = FrameStatus::Error;
         }
       }
 
@@ -649,9 +645,8 @@ PlaceholderStyle getPlaceholderStyle(FrameStatus status)
   case FrameStatus::Waiting:  return {"waiting for source...", cv::Scalar(128, 64, 0)};
   case FrameStatus::End:      return {"end of video",          cv::Scalar(64, 64, 64)};
   case FrameStatus::Error:    return {"capture error :(",      cv::Scalar(0, 0, 128)};
-  case FrameStatus::Critical: return {"capture failed",        cv::Scalar(0, 0, 255)};
   case FrameStatus::Frame:
-  default:                    return {"capture error :(",      cv::Scalar(0, 0, 128)};
+  default:                    return {"unspecified error",      cv::Scalar(128, 128, 128)};
   }
 }
 

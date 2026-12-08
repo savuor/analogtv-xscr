@@ -74,7 +74,6 @@ enum class FrameStatus
   Waiting,  // the source is not opened yet, nothing to show
   Frame,    // the frame is valid
   Error,    // the capture has failed after it was opened, but can be recovered
-  Critical, // a critical error occurred, cannot be recovered
   End       // the video is over
 };
 
