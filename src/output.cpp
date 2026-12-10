@@ -98,7 +98,7 @@ void VideoOutput::send(const cv::Mat &m)
 
 ImageListOutput::ImageListOutput(const std::string &pattern, cv::Size imgSize, double fps)
 {
-    if (!writer.open(pattern, 0, fps, imgSize))
+    if (!writer.open(pattern, -1, fps, imgSize))
     {
         throw std::runtime_error("Failed to open VideoWriter for image sequence: " + pattern);
     }

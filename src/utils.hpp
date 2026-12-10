@@ -231,5 +231,37 @@ struct Properties : std::map<std::string, PropertyInfo>
 };
 
 
+struct Timing
+{
+    explicit Timing(const char* name) : operation(name) {}
+    ~Timing() { report(); }
+
+    void add(std::chrono::steady_clock::duration elapsed)
+    {
+        const double ms = std::chrono::duration<double, std::milli>(elapsed).count();
+        totalMs += ms;
+        maxMs = std::max(maxMs, ms);
+        if (++count == 120)
+            report();
+    }
+
+    void report()
+    {
+        if (count == 0)
+            return;
+        Log::write(2, std::string("Qt output ") + operation + ": " + std::to_string(count) +
+            " samples, mean " + std::to_string(totalMs / count) + " ms, max " +
+            std::to_string(maxMs) + " ms");
+        count = 0;
+        totalMs = 0.0;
+        maxMs = 0.0;
+    }
+
+    const char* operation;
+    int count = 0;
+    double totalMs = 0.0;
+    double maxMs = 0.0;
+};
+
 
 } // ::atv

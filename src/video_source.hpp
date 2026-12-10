@@ -71,10 +71,10 @@ using WorkerCommand = std::variant<StopWorker, SeekVideoFrame>;
 // What a source has to show right now.
 enum class FrameStatus
 {
-  Waiting, // the source is not opened yet, nothing to show
-  Frame,   // the frame is valid
-  Error,   // the capture has failed after it was opened
-  End      // the video is over
+  Waiting,  // the source is not opened yet, nothing to show
+  Frame,    // the frame is valid
+  Error,    // the capture has failed after it was opened, but can be recovered
+  End       // the video is over
 };
 
 struct AcquiredFrame
@@ -275,37 +275,6 @@ private:
 };
 
 
-// Hands the latest camera frame from the capture thread over to the main thread without copying pixels:
-// three buffers (the worker's, the mailbox's and the consumer's) are swapped around.
-class CameraFrameMailbox
-{
-public:
-  // worker: puts the frame into the mailbox, `frame` gets a spare buffer back to retrieve the next frame into
-  void publishFrame(cv::Mat& frame);
-
-  // worker: there is nothing to show (FrameStatus::Waiting or FrameStatus::Error)
-  void publishStatus(FrameStatus status);
-
-  // worker: true if the consumer has taken the previous frame and wants a new one
-  bool frameRequested() const
-  {
-    return this->requested.load();
-  }
-
-  // main: never blocks, the returned frame is valid until the next pull() call
-  AcquiredFrame pull();
-
-private:
-  std::mutex mtx;
-  FrameStatus status = FrameStatus::Waiting;
-  // `latest` holds a frame that was not taken yet
-  bool fresh = false;
-  cv::Mat latest;
-  cv::Mat acquired;
-  std::atomic<bool> requested{true};
-};
-
-
 struct CameraSource : VideoSource
 {
   CameraSource(int nCam);
@@ -338,8 +307,15 @@ private:
   static constexpr int maxBadFrames = 10;
   static constexpr std::chrono::milliseconds reconnectDelayMin{500};
   static constexpr std::chrono::milliseconds reconnectDelayMax{5000};
+  // after this many reconnection attempts, give up with a critical error
+  static constexpr int maxReconnectAttempts = 12;
 
-  CameraFrameMailbox messages;
+  std::mutex mtx;
+  FrameStatus status = FrameStatus::Waiting;
+  // `latest` holds a frame that was not taken yet
+  bool fresh = false;
+  cv::Mat latest;
+  cv::Mat acquired;
 };
 
 

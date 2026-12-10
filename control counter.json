@@ -31,7 +31,8 @@
         { "type": "highgui" }
     ],
     "commented_out_outputs": [
-        { "type": "video", "path": "/home/savuor/Videos/counter_output.mp4" }
+        { "type": "video", "path": "/home/savuor/Videos/counter_output.mp4" },
+        { "type": "imageList", "path": "/home/savuor/Videos/fbf/f%04d.jpg" }
     ],
     "channels": [
         { "noise_level": 0.01, "receptions": [{ "source": 0, "level": 0.3 }] }
