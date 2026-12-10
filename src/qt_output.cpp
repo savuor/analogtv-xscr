@@ -3,19 +3,63 @@
 #include "qt_output.hpp"
 #include "utils.hpp"
 
-#include <opencv2/imgproc.hpp>
-
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QWidget>
-#include <QtWidgets/QLabel>
-#include <QtWidgets/QVBoxLayout>
 #include <QtGui/QImage>
-#include <QtGui/QPixmap>
+#include <QtGui/QPainter>
+
 
 namespace atv
 {
 
-QtOutput::QtOutput(cv::Size imgSize)
+class FrameWindow : public QWidget
+{
+public:
+    void setFrame(const cv::Mat& m)
+    {
+        if (m.channels() == 3)
+            cv::cvtColor(m, frame, cv::COLOR_BGR2BGRA);
+        else
+            m.copyTo(frame);
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        if (frame.empty())
+            return;
+
+        const bool benchmark = Log::getVerbosity() >= 2;
+        const auto start = benchmark ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        {
+            QImage image(frame.data, frame.cols, frame.rows, static_cast<int>(frame.step), QImage::Format_RGB32);
+            QPainter painter(this);
+            painter.drawImage(this->rect(), image);
+        }
+        if (benchmark)
+            paintTiming.add(std::chrono::steady_clock::now() - start);
+    }
+
+private:
+    cv::Mat frame;
+    Timing paintTiming{"paint"};
+};
+
+
+struct QtOutput::Impl
+{
+    explicit Impl(cv::Size imgSize);
+    ~Impl();
+
+    void send(const cv::Mat& m);
+
+    FrameWindow* window = nullptr;
+    Timing sendTiming{"send"};
+};
+
+
+QtOutput::Impl::Impl(cv::Size imgSize)
 {
     if (!QApplication::instance())
     {
@@ -25,51 +69,53 @@ QtOutput::QtOutput(cv::Size imgSize)
         static auto fallbackApp = std::make_unique<QApplication>(dummyArgc, dummyArgv);
     }
 
-    window = new QWidget();
+    window = new FrameWindow();
     window->setWindowTitle("AnalogTV Output");
     window->resize(imgSize.width, imgSize.height);
     window->setFixedSize(imgSize.width, imgSize.height);
 
-    label = new QLabel(window);
-    label->setScaledContents(true);
-
-    QVBoxLayout* layout = new QVBoxLayout(window);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(label);
-
     window->show();
 }
 
-void QtOutput::send(const cv::Mat &m)
+void QtOutput::Impl::send(const cv::Mat& m)
 {
-    if (!window || !label) return;
+    if (m.empty())
+        return;
+    if (m.type() != CV_8UC3 && m.type() != CV_8UC4)
+        throw std::invalid_argument("Qt output requires an 8-bit BGR or BGRA image");
 
-    cv::Mat bgra;
-    if (m.channels() == 3)
-    {
-        cv::cvtColor(m, bgra, cv::COLOR_BGR2BGRA);
-    }
-    else
-    {
-        bgra = m;
-    }
+    const bool benchmark = Log::getVerbosity() >= 2;
+    const auto start = benchmark ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
 
-    QImage qimg(bgra.data, bgra.cols, bgra.rows, static_cast<int>(bgra.step), QImage::Format_RGB32);
-    label->setPixmap(QPixmap::fromImage(qimg));
+    window->setFrame(m);
 
-    QCoreApplication::processEvents();
+    if (benchmark)
+        sendTiming.add(std::chrono::steady_clock::now() - start);
 }
 
-QtOutput::~QtOutput()
+QtOutput::Impl::~Impl()
 {
     if (window)
     {
         window->close();
         delete window;
         window = nullptr;
-        label = nullptr;
     }
 }
+
+
+QtOutput::QtOutput(cv::Size imgSize)
+    : impl(std::make_unique<Impl>(imgSize))
+{
+}
+
+void QtOutput::send(const cv::Mat& m)
+{
+    impl->send(m);
+}
+
+QtOutput::~QtOutput() = default;
+
 
 namespace
 {

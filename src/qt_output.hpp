@@ -2,9 +2,6 @@
 
 #include "output.hpp"
 
-class QWidget;
-class QLabel;
-
 namespace atv
 {
 
@@ -17,8 +14,8 @@ struct QtOutput : Output
   ~QtOutput() override;
 
 private:
-  QWidget* window = nullptr;
-  QLabel* label = nullptr;
+  struct Impl;
+  std::unique_ptr<Impl> impl;
 };
 
 } // ::atv
