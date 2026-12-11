@@ -8,6 +8,7 @@
 #include <cerrno>
 #include <cinttypes>
 #include <climits>
+#define _USE_MATH_DEFINES
 #include <cmath>
 #include <csignal>
 #include <cstdio>
@@ -28,6 +29,7 @@
 #include <thread>
 #include <algorithm>
 #include <deque>
+#include <utility>
 
 #include <condition_variable>
 #include <mutex>

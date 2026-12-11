@@ -17,7 +17,7 @@ namespace atv
 
 void AnalogInput::setup_sync(int do_cb, int do_ssavi)
 {
-  int synclevel = do_ssavi ? ANALOGTV_WHITE_LEVEL : ANALOGTV_SYNC_LEVEL;
+  signed char synclevel = (signed char)(do_ssavi ? ANALOGTV_WHITE_LEVEL : ANALOGTV_SYNC_LEVEL);
 
   for (int lineno = 0; lineno < ANALOGTV_V; lineno++)
   {
@@ -102,7 +102,7 @@ void AnalogInput::load_ximage(const cv::Mat4b& pic_im, const cv::Mat4b& mask_im,
         char mask[ANALOGTV_VIS_LEN];
 
         const cv::Vec4b* rowIm1 = pic_im[y];
-        const cv::Vec4b* rowIm2;
+        const cv::Vec4b* rowIm2 = nullptr;
         if (vertical_smoothing)
         {
           rowIm2 = pic_im[std::min(y + 1, img_h - 1)];
@@ -132,7 +132,7 @@ void AnalogInput::load_ximage(const cv::Mat4b& pic_im, const cv::Mat4b& mask_im,
             int r1 = col1[xi][2];
             int g1 = col1[xi][1];
             int b1 = col1[xi][0];
-            int r2, g2, b2;
+            int r2 = 0, g2 = 0, b2 = 0;
             if (vertical_smoothing)
             {
               r2 = col2[xi][2];
@@ -241,15 +241,15 @@ void AnalogInput::load_ximage(const cv::Mat4b& pic_im, const cv::Mat4b& mask_im,
 
             int composite = filty + ((multiq[x+xoff] * filti + multiq[x+3+xoff] * filtq)>>12);
             composite = ((composite*(ANALOGTV_WHITE_LEVEL - ANALOGTV_BLACK_LEVEL))>>14) + ANALOGTV_BLACK_LEVEL;
-            composite = std::clamp(composite, 0, 125);
+            signed char comp = (signed char)std::clamp(composite, 0, 125);
 
-            sigRow[ANALOGTV_VIS_START+x+xoff] = composite;
+            sigRow[ANALOGTV_VIS_START+x+xoff] = comp;
         }
     }
 }
 
 
-void AnalogInput::draw_solid(int left, int right, int top, int bot, int ntsc[4])
+void AnalogInput::draw_solid(int left, int right, int top, int bot, char ntsc[4])
 {
   left  = left  / 4;
   right = right / 4;
@@ -273,7 +273,7 @@ void AnalogInput::draw_solid(int left, int right, int top, int bot, int ntsc[4])
 void AnalogInput::draw_solid_rel_lcp(double left, double right, double top, double bot,
                                      double luma, double chroma, double phase)
 {
-  int ntsc[4];
+  char ntsc[4];
 
   int topi   = (int)(ANALOGTV_TOP + ANALOGTV_VISLINES*top);
   int boti   = (int)(ANALOGTV_TOP + ANALOGTV_VISLINES*bot);
@@ -284,8 +284,7 @@ void AnalogInput::draw_solid_rel_lcp(double left, double right, double top, doub
   {
     double w = 90.0 * i + phase;
     double val = luma + chroma * cos(M_PI / 180.0 * w);
-    val = std::clamp(val, 0.0, 127.0);
-    ntsc[i]=(int)val;
+    ntsc[i]=(char)(std::clamp(val, 0.0, 127.0));
   }
 
   this->draw_solid(lefti, righti, topi, boti, ntsc);

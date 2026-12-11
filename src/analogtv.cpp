@@ -148,7 +148,7 @@ void AnalogTV::configure(int _outWidth, int _outHeight)
   int wlim = this->outWidth;
   ratio = wlim / (double) hlim;
 
-  min_ratio = 0;
+  min_ratio = 0.1;
   max_ratio = 10;
 
   std::string debugPrint1 = std::to_string(wlim) + "x" + std::to_string(hlim);
@@ -817,7 +817,7 @@ void AnalogTV::blast_imagerow(const std::vector<cv::Vec3f>& rgbf, int ytop, int 
           rgb[j] = this->gamma_correction_table[std::min(int(val[j] * levelmult), ANALOGTV_CV_MAX-1)];
         }
 
-        cv::Vec4b v(rgb[2], rgb[1], rgb[0], 0);
+        cv::Vec4b v((unsigned char) rgb[2], (unsigned char) rgb[1], (unsigned char) rgb[0], 0);
 
         rowdata[i*this->xrepl + 0] = v;
 

@@ -25,7 +25,7 @@ struct AnalogInput
 
   void setup_sync(int do_cb, int do_ssavi);
 
-  void draw_solid(int left, int right, int top, int bot, int ntsc[4]);
+  void draw_solid(int left, int right, int top, int bot, char ntsc[4]);
 
   void draw_solid_rel_lcp(double left, double right,
                           double top, double bot,
