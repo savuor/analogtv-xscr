@@ -30,20 +30,12 @@ protected:
         if (frame.empty())
             return;
 
-        const bool benchmark = Log::getVerbosity() >= 2;
-        const auto start = benchmark ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
-        {
-            QImage image(frame.data, frame.cols, frame.rows, static_cast<int>(frame.step), QImage::Format_RGB32);
-            QPainter painter(this);
-            painter.drawImage(this->rect(), image);
-        }
-        if (benchmark)
-            paintTiming.add(std::chrono::steady_clock::now() - start);
+        QImage image(frame.data, frame.cols, frame.rows, static_cast<int>(frame.step), QImage::Format_RGB32);
+        QPainter(this).drawImage(this->rect(), image);        
     }
 
 private:
     cv::Mat frame;
-    Timing paintTiming{"paint"};
 };
 
 
@@ -55,7 +47,6 @@ struct QtOutput::Impl
     void send(const cv::Mat& m);
 
     FrameWindow* window = nullptr;
-    Timing sendTiming{"send"};
 };
 
 
@@ -84,13 +75,7 @@ void QtOutput::Impl::send(const cv::Mat& m)
     if (m.type() != CV_8UC3 && m.type() != CV_8UC4)
         throw std::invalid_argument("Qt output requires an 8-bit BGR or BGRA image");
 
-    const bool benchmark = Log::getVerbosity() >= 2;
-    const auto start = benchmark ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
-
     window->setFrame(m);
-
-    if (benchmark)
-        sendTiming.add(std::chrono::steady_clock::now() - start);
 }
 
 QtOutput::Impl::~Impl()
