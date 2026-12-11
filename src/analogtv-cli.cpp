@@ -207,7 +207,8 @@ static const std::map<std::string, atv::CmdArgument> knownArgs =
 static const std::string message =
 "Shows images or videos like they are on an old TV screen\n"
 "Based on analogtv hack written by Trevor Blackwell (https://tlb.org/)\n"
-"from XScreensaver (https://www.jwz.org/xscreensaver/) by Jamie Zawinski (https://jwz.org/) and the team";
+"from XScreensaver (https://www.jwz.org/xscreensaver/) by Jamie Zawinski (https://jwz.org/) and the team\n"
+"Does not work on Windows because of bad cmdline arg parsing decisions";
 
 
 std::optional<Params> parseParams(int args, char** argv)
