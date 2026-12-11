@@ -183,9 +183,26 @@ int main(int argc, char** argv)
   const auto frameInterval = std::chrono::milliseconds(1000 / settings.fps);
   const auto loopStart = std::chrono::steady_clock::now();
 
+  const bool benchmark = atv::Log::getVerbosity() >= 2;
+  atv::Timing loopTiming{"GUI loop"};
+  atv::Timing processEventsTiming{"GUI process events"};
+  atv::Timing sourcesTiming{"GUI source update"};
+  atv::Timing drawTiming{"GUI draw"};
+  atv::Timing outputTiming{"GUI output send"};
+  atv::Timing waitTiming{"GUI frame wait"};
+
   while (!done)
   {
+    const auto loopIterationStart = benchmark
+      ? std::chrono::steady_clock::now()
+      : std::chrono::steady_clock::time_point{};
+
+    const auto processEventsStart = benchmark
+      ? std::chrono::steady_clock::now()
+      : std::chrono::steady_clock::time_point{};
     app.processEvents();
+    if (benchmark)
+      processEventsTiming.add(std::chrono::steady_clock::now() - processEventsStart);
 
     // real elapsed time, kept flowing regardless of the TV's power state
     double curTime = static_cast<double>(frameCounter) / settings.fps;
@@ -214,6 +231,9 @@ int main(int argc, char** argv)
     // while fully off, don't touch sources or render a frame, just send a black one; curTime keeps flowing regardless
     if (isOn || isPoweringDown)
     {
+      const auto sourcesStart = benchmark
+        ? std::chrono::steady_clock::now()
+        : std::chrono::steady_clock::time_point{};
       atv::ChanSetting& curChannel = channels[currentChannel];
       for (size_t i = 0; i < curChannel.receptions.size(); i++)
       {
@@ -221,26 +241,46 @@ int main(int argc, char** argv)
         curChannel.sources[i]->update(rec.input, curTime);
         rec.update(rng);
       }
+      if (benchmark)
+        sourcesTiming.add(std::chrono::steady_clock::now() - sourcesStart);
 
+      const auto drawStart = benchmark
+        ? std::chrono::steady_clock::now()
+        : std::chrono::steady_clock::time_point{};
       outBuffer = tv.draw(curChannel.noise_level, switchChannel, curChannel.receptions);
+      if (benchmark)
+        drawTiming.add(std::chrono::steady_clock::now() - drawStart);
     }
     else
     {
       outBuffer.setZero();
     }
 
+    const auto outputStart = benchmark
+      ? std::chrono::steady_clock::now()
+      : std::chrono::steady_clock::time_point{};
     for (const auto &o : outputs)
     {
       o->send(outBuffer);
     }
+    if (benchmark)
+      outputTiming.add(std::chrono::steady_clock::now() - outputStart);
 
     frameCounter++;
 
+    const auto waitStart = benchmark
+      ? std::chrono::steady_clock::now()
+      : std::chrono::steady_clock::time_point{};
     // wait for the next scheduled slot; if a frame took longer than frameInterval, skip ahead
     // instead of trying to catch up on missed slots one by one
     auto elapsed = std::chrono::steady_clock::now() - loopStart;
     long long nextSlot = elapsed / frameInterval + 1;
     std::this_thread::sleep_until(loopStart + nextSlot * frameInterval);
+    if (benchmark)
+    {
+      waitTiming.add(std::chrono::steady_clock::now() - waitStart);
+      loopTiming.add(std::chrono::steady_clock::now() - loopIterationStart);
+    }
   }
 
   return 0;

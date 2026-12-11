@@ -233,7 +233,8 @@ struct Properties : std::map<std::string, PropertyInfo>
 
 struct Timing
 {
-    explicit Timing(const char* name) : operation(name) {}
+    explicit Timing(std::string name, const char* reportPrefix = nullptr)
+        : operation(std::move(name)), prefix(reportPrefix ? reportPrefix : "") {}
     ~Timing() { report(); }
 
     void add(std::chrono::steady_clock::duration elapsed)
@@ -241,7 +242,7 @@ struct Timing
         const double ms = std::chrono::duration<double, std::milli>(elapsed).count();
         totalMs += ms;
         maxMs = std::max(maxMs, ms);
-        if (++count == 120)
+        if (++count == 1000)
             report();
     }
 
@@ -249,7 +250,7 @@ struct Timing
     {
         if (count == 0)
             return;
-        Log::write(2, std::string("Qt output ") + operation + ": " + std::to_string(count) +
+        Log::write(2, prefix + operation + ": " + std::to_string(count) +
             " samples, mean " + std::to_string(totalMs / count) + " ms, max " +
             std::to_string(maxMs) + " ms");
         count = 0;
@@ -257,7 +258,8 @@ struct Timing
         maxMs = 0.0;
     }
 
-    const char* operation;
+    std::string operation;
+    std::string prefix;
     int count = 0;
     double totalMs = 0.0;
     double maxMs = 0.0;
