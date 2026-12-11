@@ -182,7 +182,9 @@ protected:
   static constexpr int defaultFrameWidth = 640;
   static constexpr int defaultFrameHeight = 480;
 
-  VideoSource() : Source(), frameSize(defaultFrameWidth, defaultFrameHeight), fps(0.0) { }
+  VideoSource()
+    : Source(), frameSize(defaultFrameWidth, defaultFrameHeight), fps(0.0)
+    { }
 
   // Derived constructors start the worker after initializing their capture parameters.
   void startWorker();

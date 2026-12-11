@@ -711,11 +711,8 @@ void VideoSource::update(AnalogInput& input, double time)
   else
   {
     cv::Mat resized;
-    cv::resize(acquired.frame, resized, fittedSize);
-    std::vector<cv::Mat> ch;
-    cv::split(resized, ch);
-    cv::Mat z = cv::Mat(fittedSize, CV_8UC1, cv::Scalar(0));
-    cv::merge(std::vector<cv::Mat> {ch[0], ch[1], ch[2], z}, prepared);
+    cv::resize(acquired.frame, resized, fittedSize, 0, 0, cv::INTER_AREA);
+    cv::cvtColor(resized, prepared, cv::COLOR_BGR2BGRA);
   }
 
   this->setupSync(input);
