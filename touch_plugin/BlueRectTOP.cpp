@@ -7,6 +7,10 @@
 #include <assert.h>
 #include <cmath>
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 extern "C"
 {
 
@@ -79,8 +83,9 @@ BlueRectTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* reserved
 		return;
 	}
 
-	// Download the input texture
+	// Download the input texture - request RGBA32Float format for consistent processing
 	OP_TOPInputDownloadOptions opts;
+	opts.pixelFormat = OP_PixelFormat::RGBA32Float;
 	OP_SmartRef<OP_TOPDownloadResult> downRes = inputTOP->downloadTexture(opts, nullptr);
 
 	if (!downRes)
@@ -109,58 +114,53 @@ BlueRectTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* reserved
 	int rectHeight = 32;
 	int cycleTime = 5;  // Jump back every 5 seconds
 	
+	// Get Y height parameter (0 to 1, as fraction of image height)
+	double yHeightNorm = inputs->getParDouble("Yheight");
+	int rectY = (int)(yHeightNorm * (height - rectHeight));
+	
 	// Calculate position: moves right, cycles every 5 seconds
 	double cycleProgress = fmod(myTotalTime, cycleTime);  // 0 to cycleTime
 	int rectX = (int)(cycleProgress / cycleTime * (width - rectWidth));
-	int rectY = 0;  // Top of the image
 
-	// Create output buffer
+	// Create output buffer (always RGBA32Float)
 	uint64_t bufferSize = uint64_t(width) * height * 4 * sizeof(float);
 	OP_SmartRef<TOP_Buffer> buf = myContext->createOutputBuffer(bufferSize, TOP_BufferFlags::None, nullptr);
 
 	float* outMem = (float*)buf->data;
 
-	// Determine if we need to convert from the input format to RGBA32Float
-	// Copy input data and draw rectangle on top
-	
-	if (texDesc.pixelFormat == OP_PixelFormat::RGBA32Float)
-	{
-		// Direct float copy
-		const float* inMem = (const float*)inputData;
-		memcpy(outMem, inMem, bufferSize);
-	}
-	else if (texDesc.pixelFormat == OP_PixelFormat::RGBA8Fixed)
-	{
-		// Convert from 8-bit to float
-		const uint8_t* inByte = (const uint8_t*)inputData;
-		for (int y = 0; y < height; ++y)
-		{
-			for (int x = 0; x < width; ++x)
-			{
-				int inIdx = 4 * (y * width + x);
-				int outIdx = 4 * (y * width + x);
-				
-				outMem[outIdx + 0] = inByte[inIdx + 0] / 255.0f;  // R
-				outMem[outIdx + 1] = inByte[inIdx + 1] / 255.0f;  // G
-				outMem[outIdx + 2] = inByte[inIdx + 2] / 255.0f;  // B
-				outMem[outIdx + 3] = inByte[inIdx + 3] / 255.0f;  // A
-			}
-		}
-	}
-	else
-	{
-		// For other formats, just try to interpret as float
-		memcpy(outMem, inputData, bufferSize);
-	}
+	// Copy input data - since we requested RGBA32Float, input is already in that format
+	const float* inMem = (const float*)inputData;
+	memcpy(outMem, inMem, bufferSize);
 
-	// Draw blue rectangle
+	// Get rotation parameter (0 to 1, representing 0 to 360 degrees)
+	double rotationNorm = inputs->getParDouble("Rotation");
+	double rotationDegrees = rotationNorm * 360.0;
+	double rotationRadians = rotationDegrees * M_PI / 180.0;
+	double cosRot = cos(rotationRadians);
+	double sinRot = sin(rotationRadians);
+
+	// Rectangle center
+	double centerX = rectX + rectWidth / 2.0;
+	double centerY = rectY + rectHeight / 2.0;
+	double halfWidth = rectWidth / 2.0;
+	double halfHeight = rectHeight / 2.0;
+
+	// Draw blue rectangle with rotation
 	for (int y = 0; y < height; ++y)
 	{
 		for (int x = 0; x < width; ++x)
 		{
-			// Check if pixel is inside rectangle
-			if (x >= rectX && x < rectX + rectWidth &&
-				y >= rectY && y < rectY + rectHeight)
+			// Translate pixel to rectangle center
+			double px = x - centerX;
+			double py = y - centerY;
+
+			// Rotate pixel coordinates back (inverse rotation)
+			double rotX = px * cosRot + py * sinRot;
+			double rotY = -px * sinRot + py * cosRot;
+
+			// Check if rotated pixel is inside rectangle bounds
+			if (rotX >= -halfWidth && rotX < halfWidth &&
+				rotY >= -halfHeight && rotY < halfHeight)
 			{
 				int idx = 4 * (y * width + x);
 				outMem[idx + 0] = 0.0f;  // R = 0
@@ -205,5 +205,29 @@ BlueRectTOP::getInfoCHOPChan(int32_t index, OP_InfoCHOPChan* chan, void* reserve
 void
 BlueRectTOP::setupParameters(OP_ParameterManager *manager, void *reserved1)
 {
-	// No additional parameters needed for this basic example
+	// Y position parameter (0 to 1, as a fraction of height)
+	OP_NumericParameter yheight;
+	yheight.name = "Yheight";
+	yheight.label = "Y Height";
+	yheight.defaultValues[0] = 0.0;
+	yheight.minSliders[0] = 0.0f;
+	yheight.maxSliders[0] = 1.0f;
+	yheight.minValues[0] = 0.0f;
+	yheight.maxValues[0] = 1.0f;
+	yheight.clampMins[0] = true;
+	yheight.clampMaxes[0] = true;
+	manager->appendFloat(yheight);
+
+	// Rotation parameter (0 to 1, wrapping like a dial for 0-360 degrees)
+	OP_NumericParameter rotation;
+	rotation.name = "Rotation";
+	rotation.label = "Rotation";
+	rotation.defaultValues[0] = 0.0;
+	rotation.minSliders[0] = 0.0f;
+	rotation.maxSliders[0] = 1.0f;
+	rotation.minValues[0] = 0.0f;
+	rotation.maxValues[0] = 1.0f;
+	rotation.clampMins[0] = false;  // Don't clamp - allow wrapping past 1.0
+	rotation.clampMaxes[0] = false; // Don't clamp - allow wrapping past 1.0
+	manager->appendFloat(rotation);
 }
