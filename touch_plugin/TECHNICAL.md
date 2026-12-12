@@ -25,7 +25,7 @@ Provides metadata about the plugin to TouchDesigner:
 - Op type: "Bluerect" (must be unique, start with capital letter)
 - Op label: "Blue Rectangle" (friendly name)
 - Op icon: "BLR" (3-letter code)
-- Input requirements: 1 to 4 inputs; the Input 1 and Input 2 drop-downs pick which inputs (0 to 3) are blended with the Blend parameter. The output is always 512x512, and each input is tiled (repeated) across it at its own size. A missing input is treated as black.
+- Input requirements: 1 to 4 inputs; the Input 1 and Input 2 drop-downs pick which inputs (0 to 3) are blended with the Blend parameter. The output size is the operator's Resolution from its Common page (read with `getSuggestedOutputDesc`; 512x512 if none is set), and each input is tiled (repeated) across it at its own size. A missing input is treated as black.
 - Channels: two channels (Channel 1 and Channel 2 pages), each with its own inputs and Blend. The Switch Channel pulse shows a white frame for 0.1 s, then displays the other channel.
 - Execute mode: `CPUMem` (CPU-based processing)
 

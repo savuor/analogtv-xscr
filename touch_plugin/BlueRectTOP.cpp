@@ -79,6 +79,12 @@ BlueRectTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* reserved
 {
 	myExecuteCount++;
 
+	// Output size comes from the node's Common page resolution; 512x512 is only a fallback
+	OP_TextureDesc sizeDesc;
+	output->getSuggestedOutputDesc(&sizeDesc, nullptr);
+	const int width = sizeDesc.width > 0 ? (int)sizeDesc.width : 512;
+	const int height = sizeDesc.height > 0 ? (int)sizeDesc.height : 512;
+
 	// Update time
 	double frameTime = 1.0 / 60.0;
 	myTotalTime += frameTime;
@@ -121,8 +127,7 @@ BlueRectTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* reserved
 	OP_SmartRef<OP_TOPDownloadResult> res1 = downloadInput(index1);
 	OP_SmartRef<OP_TOPDownloadResult> res2 = downloadInput(index2);
 
-	// Output is a fixed 512x512; each input is tiled (repeated) across it at its own size
-	const int width = 512, height = 512;
+	// Each input is tiled (repeated) across the output at its own size
 	uint64_t pixelCount = uint64_t(width) * height * 4;
 	uint64_t bufferSize = pixelCount * sizeof(float);
 	OP_SmartRef<TOP_Buffer> buf = myContext->createOutputBuffer(bufferSize, TOP_BufferFlags::None, nullptr);
