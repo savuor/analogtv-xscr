@@ -46,7 +46,7 @@ CreateTOPInstance(const OP_NodeInfo* info, TOP_Context* context)
 
 DLLEXPORT
 void
-DestroyTOPInstance(TOP_CPlusPlusBase* instance, TOP_Context *context)
+DestroyTOPInstance(TOP_CPlusPlusBase* instance, TOP_Context * /* context */)
 {
 	delete (BlueRectTOP*)instance;
 }
@@ -69,13 +69,13 @@ BlueRectTOP::~BlueRectTOP()
 }
 
 void
-BlueRectTOP::getGeneralInfo(TOP_GeneralInfo* ginfo, const OP_Inputs* inputs, void* reserved1)
+BlueRectTOP::getGeneralInfo(TOP_GeneralInfo* ginfo, const OP_Inputs* /* inputs */, void* /* reserved1 */)
 {
 	ginfo->cookEveryFrameIfAsked = true;
 }
 
 void
-BlueRectTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* reserved1)
+BlueRectTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reserved1 */)
 {
 	myExecuteCount++;
 
@@ -254,13 +254,13 @@ BlueRectTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* reserved
 }
 
 int32_t
-BlueRectTOP::getNumInfoCHOPChans(void *reserved1)
+BlueRectTOP::getNumInfoCHOPChans(void * /* reserved1 */)
 {
 	return 2;
 }
 
 void
-BlueRectTOP::getInfoCHOPChan(int32_t index, OP_InfoCHOPChan* chan, void* reserved1)
+BlueRectTOP::getInfoCHOPChan(int32_t index, OP_InfoCHOPChan* chan, void* /* reserved1 */)
 {
 	if (index == 0)
 	{
@@ -275,7 +275,7 @@ BlueRectTOP::getInfoCHOPChan(int32_t index, OP_InfoCHOPChan* chan, void* reserve
 }
 
 void
-BlueRectTOP::setupParameters(OP_ParameterManager *manager, void *reserved1)
+BlueRectTOP::setupParameters(OP_ParameterManager *manager, void * /* reserved1 */)
 {
 	// Y position parameter (0 to 1, as a fraction of height)
 	OP_NumericParameter yheight;
@@ -371,7 +371,7 @@ BlueRectTOP::setupParameters(OP_ParameterManager *manager, void *reserved1)
 }
 
 void
-BlueRectTOP::pulsePressed(const char* name, void* reserved1)
+BlueRectTOP::pulsePressed(const char* name, void* /* reserved1 */)
 {
 	if (strcmp(name, "Switch") == 0)
 	{

@@ -389,18 +389,18 @@ public:
 	// Some general settings can be assigned here by setting memebers of
 	// the TOP_GeneralInfo class that is passed in
 	virtual void
-	getGeneralInfo(TOP_GeneralInfo*, const OP_Inputs*, void *reserved1)
+	getGeneralInfo(TOP_GeneralInfo*, const OP_Inputs*, void * /* reserved1 */)
 	{
 	}
 
 	virtual void		execute(TOP_Output*, const OP_Inputs* ,
-								void* reserved1) = 0;
+								void* /* reserved1 */) = 0;
 
 	// Override these methods if you want to output values to the Info CHOP/DAT
 	// returning 0 means you dont plan to output any Info CHOP channels
 
 	virtual int32_t
-	getNumInfoCHOPChans(void* reserved1)
+	getNumInfoCHOPChans(void* /* reserved1 */)
 	{
 		return 0;
 	}
@@ -409,8 +409,8 @@ public:
 	// by assigning something to 'name' and 'value' members of the
 	// OP_InfoCHOPChan class pointer that is passed in.
 	virtual void
-	getInfoCHOPChan(int32_t index, OP_InfoCHOPChan* chan,
-					void* reserved1)
+	getInfoCHOPChan(int32_t /* index */, OP_InfoCHOPChan* /* chan */,
+					void* /* reserved1 */)
 	{
 	}
 
@@ -419,7 +419,7 @@ public:
 	// Return true if you are.
 	// Fill in members of the OP_InfoDATSize class to specify the size
 	virtual bool
-	getInfoDATSize(OP_InfoDATSize* infoSize, void* reserved1)
+	getInfoDATSize(OP_InfoDATSize* /* infoSize */, void* /* reserved1 */)
 	{
 		return false;
 	}
@@ -431,48 +431,48 @@ public:
 	// 'nEntries' is the number of entries in the row/column
 	// Strings should be UTF-8 encoded.
 	virtual void
-	getInfoDATEntries(int32_t index, int32_t nEntries, OP_InfoDATEntries* entries,
-						void *reserved1)
+	getInfoDATEntries(int32_t  /* index */, int32_t /* nEntries */, OP_InfoDATEntries* /* entries */,
+						void * /* reserved1 */)
 	{
 	}
 
 	// You can use this function to put the node into a warning state
 	// with the returned string as the message.
 	virtual void
-	getWarningString(OP_String *warning, void *reserved1)
+	getWarningString(OP_String * /* warning */, void * /* reserved1 */)
 	{
 	}
 
 	// You can use this function to put the node into a error state
 	// with the returned string as the message.
 	virtual void
-	getErrorString(OP_String *error, void *reserved1)
+	getErrorString(OP_String * /* error */, void * /* reserved1 */)
 	{
 	}
 
 	// Use this function to return some text that will show up in the
 	// info popup (when you middle click on a node)
 	virtual void
-	getInfoPopupString(OP_String *info, void *reserved1)
+	getInfoPopupString(OP_String * /* info */, void * /* reserved1 */)
 	{
 	}
 
 	// Override these methods if you want to define specfic parameters
 	virtual void
-	setupParameters(OP_ParameterManager* manager, void* reserved1)
+	setupParameters(OP_ParameterManager* /* manager */, void* /* reserved1 */)
 	{
 	}
 
 	// This is called whenever a pulse parameter is pressed
 	virtual void		
-	pulsePressed(const char* name, void* reserved1)
+	pulsePressed(const char* /* name */, void* /* reserved1 */)
 	{
 	}
 
 	// This is called whenever a dynamic menu type custom parameter needs to have it's content's
 	// updated. It may happen often, so this call should be efficient.
 	virtual void
-	buildDynamicMenu(const OP_Inputs* inputs, OP_BuildDynamicMenuInfo* info, void* reserved1)
+	buildDynamicMenu(const OP_Inputs* /* inputs */, OP_BuildDynamicMenuInfo* /* info */, void* /* reserved1 */)
 	{
 	}
 
@@ -481,7 +481,7 @@ public:
 	// This is called whenever the project file is saved or the custom operator is unloaded.
 	// Usage example in Samples/CPlusPlus/CHOP sample project.
 	virtual void
-	saveData(OP_NodeSaveState* saver, void* reserved1)
+	saveData(OP_NodeSaveState* /* saver */, void* /* reserved1 */)
 	{
 	}
 
@@ -490,7 +490,7 @@ public:
 	// This is called during startup of the project file, or whenever the custom operator is loaded/reloaded.
 	// Usage example in Samples/CPlusPlus/CHOP sample project.
 	virtual void
-	loadData(const OP_NodeLoadState* loader, void* reserved1)
+	loadData(const OP_NodeLoadState* /* loader */, void* /* reserved1 */)
 	{
 	}
 
@@ -499,7 +499,7 @@ public:
 	// Usage example in Samples/CPlusPlus/CHOP sample project.
 	// Note that this label is only visible when the dll is loaded as a Custom Operator, not in the CPlusPlus OPs.
 	virtual void
-	inputConnectorLabel(int index, OP_InputLabel* inputLabel, void* reserved1)
+	inputConnectorLabel(int  /* index */, OP_InputLabel* /* inputLabel */, void* /* reserved1 */)
 	{
 	}
 
@@ -509,7 +509,7 @@ public:
 	// Note that this callback may be called anytime, not just during cooking
 	// Usage example in Samples/CPlusPlus/CHOP sample project.
 	virtual void
-	setParameterEnableStates(const OP_Inputs* inputs, OP_ParEnableState* parEnableState, void* reserved1)
+	setParameterEnableStates(const OP_Inputs* /* inputs */, OP_ParEnableState* /* parEnableState */, void* /* reserved1 */)
 	{
 	}
 

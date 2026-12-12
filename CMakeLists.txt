@@ -15,6 +15,7 @@ if(MSVC)
     # Visual Studio optimizations
     set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /O2 /Ob2 /GL")
     set(CMAKE_EXE_LINKER_FLAGS_RELEASE "${CMAKE_EXE_LINKER_FLAGS_RELEASE} /LTCG")
+    set(CMAKE_SHARED_LINKER_FLAGS_RELEASE "${CMAKE_SHARED_LINKER_FLAGS_RELEASE} /LTCG")
     # Enable inline function expansion and intrinsics
     string(APPEND CMAKE_CXX_FLAGS_RELEASE " /GF /Gy /W4")
 else()
