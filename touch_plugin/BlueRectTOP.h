@@ -1,8 +1,8 @@
 /* Blue Rectangle TOP - draws a moving blue rectangle on RGB input
 *
 * This plugin demonstrates:
-* - Processing an input TOP (texture)
-* - Drawing graphics on top of the input
+* - Processing two input TOPs (texture) blended together
+* - Drawing graphics on top of the blended result
 * - Time-dependent animation
 */
 
@@ -27,10 +27,18 @@ public:
 
 	virtual void		setupParameters(OP_ParameterManager *manager, void *reserved1) override;
 
+	virtual void		pulsePressed(const char* name, void* reserved1) override;
+
 private:
 	const OP_NodeInfo*	myNodeInfo;
 	TOP_Context*		myContext;
 	
 	int					myExecuteCount;
 	double				myTotalTime;
+
+	// Displayed channel (0 or 1), and the white flash shown before the channel changes
+	int					myActiveChannel;
+	bool				myFlashing;
+	double				myFlashUntil;
 };
+

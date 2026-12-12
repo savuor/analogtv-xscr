@@ -30,9 +30,9 @@ FillTOPPluginInfo(TOP_PluginInfo *info)
 	info->customOPInfo.authorName->setString("TouchDesigner Community");
 	info->customOPInfo.authorEmail->setString("dev@example.com");
 
-	// Requires 1 input
+	// Up to four inputs; the two drop-downs pick which of them are blended
 	info->customOPInfo.minInputs = 1;
-	info->customOPInfo.maxInputs = 1;
+	info->customOPInfo.maxInputs = 4;
 
 	info->customOPInfo.opHelpURL->setString("https://derivative.ca");
 }
@@ -57,7 +57,10 @@ BlueRectTOP::BlueRectTOP(const OP_NodeInfo* info, TOP_Context* context) :
 	myNodeInfo(info),
 	myContext(context),
 	myExecuteCount(0),
-	myTotalTime(0.0)
+	myTotalTime(0.0),
+	myActiveChannel(0),
+	myFlashing(false),
+	myFlashUntil(0.0)
 {
 }
 
@@ -76,63 +79,131 @@ BlueRectTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* reserved
 {
 	myExecuteCount++;
 
-	// Get the input TOP
-	const OP_TOPInput* inputTOP = inputs->getInputTOP(0);
-	if (!inputTOP)
-	{
-		return;
-	}
-
-	// Download the input texture - request RGBA32Float format for consistent processing
-	OP_TOPInputDownloadOptions opts;
-	opts.pixelFormat = OP_PixelFormat::RGBA32Float;
-	OP_SmartRef<OP_TOPDownloadResult> downRes = inputTOP->downloadTexture(opts, nullptr);
-
-	if (!downRes)
-	{
-		return;
-	}
-
-	// Get the data (this will stall until download is complete)
-	const void* inputData = downRes->getData();
-	if (!inputData)
-	{
-		return;
-	}
-
-	// Get texture info
-	const OP_TextureDesc& texDesc = downRes->textureDesc;
-	int width = texDesc.width;
-	int height = texDesc.height;
-
-	// Update time based on frame rate (assume 60fps for now, we'll use actual if available)
-	double frameTime = 1.0 / 60.0;  // 60fps default
+	// Update time
+	double frameTime = 1.0 / 60.0;
 	myTotalTime += frameTime;
 
-	// Rectangle parameters
-	int rectWidth = 32;
-	int rectHeight = 32;
-	int cycleTime = 5;  // Jump back every 5 seconds
-	
-	// Get Y height parameter (0 to 1, as fraction of image height)
-	double yHeightNorm = inputs->getParDouble("Yheight");
-	int rectY = (int)(yHeightNorm * (height - rectHeight));
-	
-	// Calculate position: moves right, cycles every 5 seconds
-	double cycleProgress = fmod(myTotalTime, cycleTime);  // 0 to cycleTime
-	int rectX = (int)(cycleProgress / cycleTime * (width - rectWidth));
+	// A switch shows white for 0.1 s, then the other channel is displayed
+	bool showWhite = myFlashing && myTotalTime < myFlashUntil;
+	if (myFlashing && !showWhite)
+	{
+		myFlashing = false;
+		myActiveChannel = 1 - myActiveChannel;
+	}
 
-	// Create output buffer (always RGBA32Float)
-	uint64_t bufferSize = uint64_t(width) * height * 4 * sizeof(float);
+	OP_TOPInputDownloadOptions opts;
+	opts.pixelFormat = OP_PixelFormat::RGBA32Float;
+
+	// Channel 1 uses Input1/Input2/Blend, channel 2 uses Ch2input1/Ch2input2/Ch2blend
+	const char* input1Param = (myActiveChannel == 0) ? "Input1" : "Ch2input1";
+	const char* input2Param = (myActiveChannel == 0) ? "Input2" : "Ch2input2";
+	const char* blendParam = (myActiveChannel == 0) ? "Blend" : "Ch2blend";
+
+	// The drop-downs hold the index (0-3) of the input used in each blend slot
+	int index1 = atoi(inputs->getParString(input1Param));
+	int index2 = atoi(inputs->getParString(input2Param));
+	index1 = (index1 < 0 || index1 > 3) ? 0 : index1;
+	index2 = (index2 < 0 || index2 > 3) ? 0 : index2;
+
+	// Download the selected inputs (an unconnected input counts as black)
+	auto downloadInput = [inputs, &opts](int index) {
+		OP_SmartRef<OP_TOPDownloadResult> result;
+		if (index < inputs->getNumInputs())
+		{
+			const OP_TOPInput* input = inputs->getInputTOP(index);
+			if (input)
+			{
+				result = input->downloadTexture(opts, nullptr);
+			}
+		}
+		return result;
+	};
+	OP_SmartRef<OP_TOPDownloadResult> res1 = downloadInput(index1);
+	OP_SmartRef<OP_TOPDownloadResult> res2 = downloadInput(index2);
+
+	// Output is a fixed 512x512; each input is tiled (repeated) across it at its own size
+	const int width = 512, height = 512;
+	uint64_t pixelCount = uint64_t(width) * height * 4;
+	uint64_t bufferSize = pixelCount * sizeof(float);
 	OP_SmartRef<TOP_Buffer> buf = myContext->createOutputBuffer(bufferSize, TOP_BufferFlags::None, nullptr);
-
 	float* outMem = (float*)buf->data;
 
-	// Copy input data - since we requested RGBA32Float, input is already in that format
-	const float* inMem = (const float*)inputData;
-	memcpy(outMem, inMem, bufferSize);
+	// During the switch flash the output is plain white
+	if (showWhite)
+	{
+		for (uint64_t i = 0; i < pixelCount; ++i)
+		{
+			outMem[i] = 1.0f;
+		}
+		TOP_UploadInfo whiteInfo;
+		whiteInfo.textureDesc.width = width;
+		whiteInfo.textureDesc.height = height;
+		whiteInfo.textureDesc.texDim = OP_TexDim::e2D;
+		whiteInfo.textureDesc.pixelFormat = OP_PixelFormat::RGBA32Float;
+		output->uploadBuffer(&buf, whiteInfo, nullptr);
+		return;
+	}
 
-	// Get rotation parameter (0 to 1, representing 0 to 360 degrees)
+	// Blend: out = in1 * (1 - blend) + in2 * blend
+	// An input that is missing or unreadable counts as black
+	struct TileSource
+	{
+		const float* data;
+		int width;
+		int height;
+	};
+	auto makeSource = [](const OP_SmartRef<OP_TOPDownloadResult>& r) {
+		TileSource s = { nullptr, 0, 0 };
+		if (r && r->getData() && r->textureDesc.width > 0 && r->textureDesc.height > 0)
+		{
+			uint64_t expectedSize = uint64_t(r->textureDesc.width) * r->textureDesc.height * 4 * sizeof(float);
+			if (r->size >= expectedSize)
+			{
+				s.data = (const float*)r->getData();
+				s.width = r->textureDesc.width;
+				s.height = r->textureDesc.height;
+			}
+		}
+		return s;
+	};
+	TileSource src1 = makeSource(res1);
+	TileSource src2 = makeSource(res2);
+
+	// Pixel of a source at output position (x, y), wrapping around the input's size
+	auto pixelOf = [](const TileSource& s, int x, int y) -> const float* {
+		return s.data ? s.data + 4 * ((y % s.height) * s.width + (x % s.width)) : nullptr;
+	};
+
+	float blend2 = (float)inputs->getParDouble(blendParam);
+	float blend1 = 1.0f - blend2;
+	for (int y = 0; y < height; ++y)
+	{
+		for (int x = 0; x < width; ++x)
+		{
+			const float* p1 = pixelOf(src1, x, y);
+			const float* p2 = pixelOf(src2, x, y);
+			float* out = outMem + 4 * (y * width + x);
+			for (int c = 0; c < 4; ++c)
+			{
+				out[c] = (p1 ? p1[c] * blend1 : 0.0f) + (p2 ? p2[c] * blend2 : 0.0f);
+			}
+		}
+	}
+
+	// Draw blue rectangle with animation
+	int rectWidth = 32;
+	int rectHeight = 32;
+	int cycleTime = 5;
+
+	// Get Y height parameter
+	double yHeightNorm = inputs->getParDouble("Yheight");
+	int rectY = (int)(yHeightNorm * (height - rectHeight));
+
+	// Calculate horizontal position
+	double cycleProgress = fmod(myTotalTime, cycleTime);
+	int rectX = (int)(cycleProgress / cycleTime * (width - rectWidth));
+
+	// Get rotation parameter
 	double rotationNorm = inputs->getParDouble("Rotation");
 	double rotationDegrees = rotationNorm * 360.0;
 	double rotationRadians = rotationDegrees * M_PI / 180.0;
@@ -145,33 +216,29 @@ BlueRectTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* reserved
 	double halfWidth = rectWidth / 2.0;
 	double halfHeight = rectHeight / 2.0;
 
-	// Draw blue rectangle with rotation
+	// Draw rotated rectangle
 	for (int y = 0; y < height; ++y)
 	{
 		for (int x = 0; x < width; ++x)
 		{
-			// Translate pixel to rectangle center
 			double px = x - centerX;
 			double py = y - centerY;
-
-			// Rotate pixel coordinates back (inverse rotation)
 			double rotX = px * cosRot + py * sinRot;
 			double rotY = -px * sinRot + py * cosRot;
 
-			// Check if rotated pixel is inside rectangle bounds
 			if (rotX >= -halfWidth && rotX < halfWidth &&
 				rotY >= -halfHeight && rotY < halfHeight)
 			{
 				int idx = 4 * (y * width + x);
-				outMem[idx + 0] = 0.0f;  // R = 0
-				outMem[idx + 1] = 0.0f;  // G = 0
-				outMem[idx + 2] = 1.0f;  // B = 1 (blue)
-				outMem[idx + 3] = 1.0f;  // A = 1
+				outMem[idx + 0] = 0.0f;
+				outMem[idx + 1] = 0.0f;
+				outMem[idx + 2] = 1.0f;
+				outMem[idx + 3] = 1.0f;
 			}
 		}
 	}
 
-	// Upload the processed buffer
+	// Upload result
 	TOP_UploadInfo uploadInfo;
 	uploadInfo.textureDesc.width = width;
 	uploadInfo.textureDesc.height = height;
@@ -227,7 +294,83 @@ BlueRectTOP::setupParameters(OP_ParameterManager *manager, void *reserved1)
 	rotation.maxSliders[0] = 1.0f;
 	rotation.minValues[0] = 0.0f;
 	rotation.maxValues[0] = 1.0f;
-	rotation.clampMins[0] = false;  // Don't clamp - allow wrapping past 1.0
-	rotation.clampMaxes[0] = false; // Don't clamp - allow wrapping past 1.0
+	rotation.clampMins[0] = false;
+	rotation.clampMaxes[0] = false;
 	manager->appendFloat(rotation);
+
+	// Input selectors for the two blend slots (index of the input, 0 to 3)
+	const char* inputNames[] = { "0", "1", "2", "3" };
+	const char* inputLabels[] = { "Input 0", "Input 1", "Input 2", "Input 3" };
+
+	OP_StringParameter in1;
+	in1.name = "Input1";
+	in1.label = "Input 1";
+	in1.page = "Channel 1";
+	in1.defaultValue = "0";
+	manager->appendMenu(in1, 4, inputNames, inputLabels);
+
+	OP_StringParameter in2;
+	in2.name = "Input2";
+	in2.label = "Input 2";
+	in2.page = "Channel 1";
+	in2.defaultValue = "1";
+	manager->appendMenu(in2, 4, inputNames, inputLabels);
+
+	// Blend between input 1 and input 2 (0 = all input 1, 1 = all input 2)
+	OP_NumericParameter blend;
+	blend.name = "Blend";
+	blend.label = "Blend";
+	blend.page = "Channel 1";
+	blend.defaultValues[0] = 0.0;
+	blend.minSliders[0] = 0.0f;
+	blend.maxSliders[0] = 1.0f;
+	blend.minValues[0] = 0.0f;
+	blend.maxValues[0] = 1.0f;
+	blend.clampMins[0] = true;
+	blend.clampMaxes[0] = true;
+	manager->appendFloat(blend);
+
+	// Channel 2 (not displayed yet; its parameters are only created here)
+	OP_StringParameter ch2In1;
+	ch2In1.name = "Ch2input1";
+	ch2In1.label = "Input 1";
+	ch2In1.page = "Channel 2";
+	ch2In1.defaultValue = "0";
+	manager->appendMenu(ch2In1, 4, inputNames, inputLabels);
+
+	OP_StringParameter ch2In2;
+	ch2In2.name = "Ch2input2";
+	ch2In2.label = "Input 2";
+	ch2In2.page = "Channel 2";
+	ch2In2.defaultValue = "1";
+	manager->appendMenu(ch2In2, 4, inputNames, inputLabels);
+
+	OP_NumericParameter ch2Blend;
+	ch2Blend.name = "Ch2blend";
+	ch2Blend.label = "Blend";
+	ch2Blend.page = "Channel 2";
+	ch2Blend.defaultValues[0] = 0.0;
+	ch2Blend.minSliders[0] = 0.0f;
+	ch2Blend.maxSliders[0] = 1.0f;
+	ch2Blend.minValues[0] = 0.0f;
+	ch2Blend.maxValues[0] = 1.0f;
+	ch2Blend.clampMins[0] = true;
+	ch2Blend.clampMaxes[0] = true;
+	manager->appendFloat(ch2Blend);
+
+	// Pulse that starts a channel switch
+	OP_NumericParameter switchPulse;
+	switchPulse.name = "Switch";
+	switchPulse.label = "Switch Channel";
+	manager->appendPulse(switchPulse);
+}
+
+void
+BlueRectTOP::pulsePressed(const char* name, void* reserved1)
+{
+	if (strcmp(name, "Switch") == 0)
+	{
+		myFlashing = true;
+		myFlashUntil = myTotalTime + 0.1;
+	}
 }

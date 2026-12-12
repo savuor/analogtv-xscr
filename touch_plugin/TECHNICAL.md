@@ -25,7 +25,8 @@ Provides metadata about the plugin to TouchDesigner:
 - Op type: "Bluerect" (must be unique, start with capital letter)
 - Op label: "Blue Rectangle" (friendly name)
 - Op icon: "BLR" (3-letter code)
-- Input requirements: Requires 1 input
+- Input requirements: 1 to 4 inputs; the Input 1 and Input 2 drop-downs pick which inputs (0 to 3) are blended with the Blend parameter. The output is always 512x512, and each input is tiled (repeated) across it at its own size. A missing input is treated as black.
+- Channels: two channels (Channel 1 and Channel 2 pages), each with its own inputs and Blend. The Switch Channel pulse shows a white frame for 0.1 s, then displays the other channel.
 - Execute mode: `CPUMem` (CPU-based processing)
 
 #### `CreateTOPInstance(const OP_NodeInfo* info, TOP_Context* context)`
@@ -223,6 +224,37 @@ None required for this basic implementation.
 | Stalled TouchDesigner | downloadTexture() wait | Move to separate thread (advanced) |
 | Rectangle not visible | Color calculation error | Check RGBA value ranges (0.0-1.0) |
 | Wrong animation speed | Frame rate assumption | Calculate real frame delta time |
+
+## Failure Analysis: Multi-Channel Attempts
+
+The first failing version is in `archive_multichannel/`, and the two-channel version that failed next is in `archive_2channel_failed/`. Both broke the same way: TouchDesigner crashed when inputs were added to the empty operator.
+
+### What went wrong
+
+1. **Invalid parameter names (most likely cause).** TouchDesigner requires a parameter name to start with an uppercase letter, followed only by lowercase letters and digits. The failing versions used names with uppercase letters inside them:
+   - `archive_multichannel/`: `Ch1In1`, `Ch1Blend`, `Ch1In2`, and `SwitchCmd`
+   - `archive_2channel_failed/`: `Ch1Input1`, `Ch1Input2`, `Ch1Blend`, and the Ch2 equivalents
+   
+   TouchDesigner rejects these when the plugin creates them. The plugin ignores the `OP_ParAppendResult` returned by the `append*` calls, so it carries on as if the parameters exist.
+2. **Unchecked lookups (why a bad name becomes a crash).** `execute` reads the parameters by name, for example `atoi(inputs->getParString(input1Name))`. For a parameter that was never created, `getParString` can return a null pointer, and `atoi(nullptr)` crashes. Adding inputs makes `execute` read the inputs, so the crash appears at that point.
+3. **Pulse read as a value (multichannel only).** `archive_multichannel/` checked `inputs->getParInt("SwitchCmd") > 0`. A pulse is not a stored value, so this check is unreliable. A pulse should be handled in `pulsePressed(const char* name, void*)`, as the current code does.
+
+### What was ruled out
+
+- **String lifetime.** The SDK header ([CPlusPlus_Common.h](/C:/Program%20Files/Derivative/TouchDesigner/Samples/CPlusPlus/CHOP/CPlusPlus_Common.h), around line 2528) says `name`, `label`, and `page` are copied by the `append*` functions. Building names in stack buffers is safe.
+- **Page names.** Pages with spaces (`"Channel 1"`) worked in step 1, so pages are not the problem.
+
+### How it was confirmed
+
+- TouchDesigner reported `Ch2Input1`, `Ch2Input2`, and `Ch2Blend` as invalid. Renaming them to `Ch2input1`, `Ch2input2`, and `Ch2blend` fixed the error, and the plugin loaded.
+- The crash was not reproduced in the working versions. Their names (`Input1`, `Input2`, `Blend`, `Yheight`, `Rotation`, `Switch`, `Ch2input1`, `Ch2input2`, `Ch2blend`) all follow the rule.
+
+### Rules for this plugin
+
+- Parameter names: an uppercase first letter, then only lowercase letters and digits. Use `Ch2input1`, not `Ch2Input1`.
+- Check the `OP_ParAppendResult` from every `append*` call, and do not read a parameter that failed to register.
+- Check every `getParString` result for null before using it.
+- Handle pulse parameters in `pulsePressed`, not by reading their value.
 
 ## References
 
