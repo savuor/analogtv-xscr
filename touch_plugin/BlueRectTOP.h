@@ -40,5 +40,8 @@ private:
 	int					myActiveChannel;
 	bool				myFlashing;
 	double				myFlashUntil;
+
+	// Time of the last Turnon pulse; the turn-on effect lasts kTurnOnDuration seconds after it
+	double				myTurnOnTime;
 };
 

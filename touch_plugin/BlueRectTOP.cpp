@@ -5,11 +5,15 @@
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
+#include <algorithm>
 #include <cmath>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
+
+// Length of the TV turn-on effect in seconds
+static const double kTurnOnDuration = 5.0;
 
 extern "C"
 {
@@ -60,7 +64,8 @@ BlueRectTOP::BlueRectTOP(const OP_NodeInfo* info, TOP_Context* context) :
 	myTotalTime(0.0),
 	myActiveChannel(0),
 	myFlashing(false),
-	myFlashUntil(0.0)
+	myFlashUntil(0.0),
+	myTurnOnTime(-kTurnOnDuration)
 {
 }
 
@@ -243,6 +248,32 @@ BlueRectTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 		}
 	}
 
+	// Turn-on effect: brightness rises from 0 to full while a radial vignette shrinks to nothing
+	double turnOnElapsed = myTotalTime - myTurnOnTime;
+	if (turnOnElapsed < kTurnOnDuration)
+	{
+		float brightness = (float)(turnOnElapsed / kTurnOnDuration);
+		float vignette = 1.0f - brightness;
+		double screenCenterX = (width - 1) / 2.0;
+		double screenCenterY = (height - 1) / 2.0;
+		// Squared distance from the centre, normalised so the corners are 1
+		double maxDist2 = std::max(screenCenterX * screenCenterX + screenCenterY * screenCenterY, 1.0);
+		for (int y = 0; y < height; ++y)
+		{
+			for (int x = 0; x < width; ++x)
+			{
+				double dx = x - screenCenterX;
+				double dy = y - screenCenterY;
+				float r2 = (float)((dx * dx + dy * dy) / maxDist2);
+				float factor = brightness * (1.0f - vignette * r2);
+				float* out = outMem + 4 * (y * width + x);
+				out[0] *= factor;
+				out[1] *= factor;
+				out[2] *= factor;
+			}
+		}
+	}
+
 	// Upload result
 	TOP_UploadInfo uploadInfo;
 	uploadInfo.textureDesc.width = width;
@@ -368,6 +399,12 @@ BlueRectTOP::setupParameters(OP_ParameterManager *manager, void * /* reserved1 *
 	switchPulse.name = "Switch";
 	switchPulse.label = "Switch Channel";
 	manager->appendPulse(switchPulse);
+
+	// Pulse that restarts the TV turn-on effect
+	OP_NumericParameter turnOnPulse;
+	turnOnPulse.name = "Turnon";
+	turnOnPulse.label = "Turn On";
+	manager->appendPulse(turnOnPulse);
 }
 
 void
@@ -377,5 +414,9 @@ BlueRectTOP::pulsePressed(const char* name, void* /* reserved1 */)
 	{
 		myFlashing = true;
 		myFlashUntil = myTotalTime + 0.1;
+	}
+	else if (strcmp(name, "Turnon") == 0)
+	{
+		myTurnOnTime = myTotalTime;
 	}
 }

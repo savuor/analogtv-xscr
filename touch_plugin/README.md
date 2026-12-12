@@ -12,6 +12,7 @@ A CPU TOP that blends up to 4 input TOPs per channel, then draws a moving blue r
   - Channel 2 blends `Ch2input1`/`Ch2input2` with `Ch2blend`.
   - Blend: `out = in1*(1-blend) + in2*blend`. Missing or unreadable inputs count as black.
   - Pulse `Switch` shows a 0.1 s white flash, then toggles the active channel.
+- Pulse `Turnon` restarts a 5 s TV turn-on effect: brightness rises linearly from 0 to full, and a centred radial vignette shrinks to nothing. There is no effect after 5 s.
 - Input menu values are `"0"` to `"3"` (default 0 and 1).
 - `Yheight` (0 to 1, clamped) sets the rectangle's Y position.
 - `Rotation` (0 to 1 maps to 0 to 360 degrees, not clamped) rotates the 32x32 blue rectangle.
