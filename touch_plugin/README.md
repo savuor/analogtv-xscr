@@ -21,15 +21,17 @@ A CPU TOP that blends up to 4 input TOPs per channel, then draws a moving blue r
 
 ## Build
 
-Requirements: CMake 3.24+, Visual Studio 2022 with the C++ workload, TouchDesigner installed.
+The plugin is built by the root [CMakeLists.txt](../CMakeLists.txt) as a subdirectory. It needs a TouchDesigner SDK. If `TD_INSTALLATION_PATH` has no SDK (for example, on Linux), the plugin is skipped and CMake logs it.
 
-Run `build.bat`. It:
+Cache variables:
+- `TD_INSTALLATION_PATH`: TouchDesigner install directory (default `C:/Program Files/Derivative/TouchDesigner` on Windows).
+- `TD_USER_PLUGIN_PATH`: where `cmake --install` copies the DLL (default `%USERPROFILE%/Documents/Derivative/Plugins` on Windows).
 
-1. Checks for CMake and for TouchDesigner at `TD_INSTALLATION_PATH` (default `C:\Program Files\Derivative\TouchDesigner`).
-2. Configures with `Visual Studio 17 2022` and builds `Release`.
-3. Copies `build\Release\BlueRectTOP.dll` to `%USERPROFILE%\Documents\Derivative\Plugins`.
-
-Manual build: `cmake -S . -B build -G "Visual Studio 17 2022" -DTD_INSTALLATION_PATH="..."`, then `cmake --build build --config Release`.
+```
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+cmake --install build --config Release
+```
 
 Restart TouchDesigner after installing.
 

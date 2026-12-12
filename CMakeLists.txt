@@ -80,3 +80,18 @@ add_executable(analogtv-gui
 )
 
 target_link_libraries(analogtv-gui PRIVATE ${OpenCV_LIBS} ${QT_LIBRARIES} nlohmann_json::nlohmann_json Threads::Threads)
+
+# TouchDesigner plugin: built only if the TouchDesigner SDK is found, otherwise skipped (e.g. on Linux)
+if(WIN32)
+    set(_td_default_install_path "C:/Program Files/Derivative/TouchDesigner")
+    set(_td_default_plugin_path "$ENV{USERPROFILE}/Documents/Derivative/Plugins")
+endif()
+set(TD_INSTALLATION_PATH "${_td_default_install_path}" CACHE PATH "TouchDesigner installation directory")
+set(TD_USER_PLUGIN_PATH "${_td_default_plugin_path}" CACHE PATH "TouchDesigner user plugins directory (plugin is installed here)")
+
+if(EXISTS "${TD_INSTALLATION_PATH}/Samples/CPlusPlus/CPUMemoryTOP")
+    message(STATUS "TouchDesigner found at ${TD_INSTALLATION_PATH}, BlueRectTOP plugin will be built")
+    add_subdirectory(touch_plugin)
+else()
+    message(STATUS "TouchDesigner not found (TD_INSTALLATION_PATH='${TD_INSTALLATION_PATH}'), skipping BlueRectTOP plugin")
+endif()
