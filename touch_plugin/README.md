@@ -20,6 +20,14 @@ A CPU TOP that blends up to 4 input TOPs per channel, then draws a moving blue r
 - Time advances by a fixed 1/60 per execute, not by real frame time.
 - Info CHOP channels: `executeCount`, `totalTime`.
 
+## Output buffer
+
+A new `TOP_Buffer` is created with `createOutputBuffer` on every `execute`. The buffer is not kept between frames:
+
+- `TOP_Output::uploadBuffer` takes ownership of the buffer and empties the `OP_SmartRef`, so the plugin cannot reuse it.
+- Holding an extra reference would race with TouchDesigner, which may still read the uploaded buffer.
+- The SDK samples (`CPUMemoryTOP.cpp`) follow the same pattern.
+
 ## Build
 
 The plugin is built by the root [CMakeLists.txt](../CMakeLists.txt) as a subdirectory. It needs a TouchDesigner SDK. If `TD_INSTALLATION_PATH` has no SDK (for example, on Linux), the plugin is skipped and CMake logs it.
