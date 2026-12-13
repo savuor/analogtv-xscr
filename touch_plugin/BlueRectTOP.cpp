@@ -31,14 +31,14 @@ FillTOPPluginInfo(TOP_PluginInfo *info)
 	info->customOPInfo.opLabel->setString("Blue Rectangle");
 	info->customOPInfo.opIcon->setString("BLR");
 
-	info->customOPInfo.authorName->setString("TouchDesigner Community");
-	info->customOPInfo.authorEmail->setString("dev@example.com");
+	info->customOPInfo.authorName->setString("Rostislav Vasilikhin");
+	info->customOPInfo.authorEmail->setString("savuor@gmail.com");
 
 	// Up to four inputs; the two drop-downs pick which of them are blended
 	info->customOPInfo.minInputs = 1;
 	info->customOPInfo.maxInputs = 4;
 
-	info->customOPInfo.opHelpURL->setString("https://derivative.ca");
+	info->customOPInfo.opHelpURL->setString("https://github.com/savuor/analogtv-xscr");
 }
 
 DLLEXPORT
