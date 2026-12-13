@@ -11,14 +11,14 @@ A CPU TOP that blends up to 4 input TOPs per channel, then draws a moving blue r
   - Channel 1 blends `Input1`/`Input2` with `Blend`.
   - Channel 2 blends `Ch2input1`/`Ch2input2` with `Ch2blend`.
   - Blend: `out = in1*(1-blend) + in2*blend`. Missing or unreadable inputs count as black.
-  - Pulse `Switch` shows a 0.1 s white flash, then toggles the active channel.
+  - Pulse `Switch` shows a white flash for 6 state frames (about 0.1 s at 60 fps), then toggles the active channel. The flash follows the state frame count, not the timeline.
 - Pulse `Turnon` restarts a 5 s TV turn-on effect: brightness rises linearly from 0 to full, and a centred radial vignette shrinks to nothing. There is no effect after 5 s.
 - Input menu values are `"0"` to `"3"` (default 0 and 1).
 - `Yheight` (0 to 1, clamped) sets the rectangle's Y position.
 - `Rotation` (0 to 1 maps to 0 to 360 degrees, not clamped) rotates the 32x32 blue rectangle.
-- The rectangle moves horizontally: `x = fmod(time, 5) / 5 * (width - 32)`.
-- Time advances by a fixed 1/60 per execute, not by real frame time.
-- Info CHOP channels: `executeCount`, `totalTime`.
+- The blue rectangle moves horizontally on timeline time: `x = fmod(timelineTime, 5) / 5 * (width - 32)`, where `timelineTime = frame / rate` from `getTimeInfo()`. It pauses with the timeline and follows rewinds.
+- A red 32x32 rectangle sits at 1/4 width, mid-height. It rotates by 3 degrees per execute call, so it follows the state frame count, which never goes back.
+- Info CHOP channels: `executeCount` (state frame), `totalTime` (timeline seconds).
 
 ## Output buffer
 

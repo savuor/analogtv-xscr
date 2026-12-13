@@ -15,6 +15,47 @@
 // Length of the TV turn-on effect in seconds
 static const double kTurnOnDuration = 5.0;
 
+// Length of the white flash on channel switch, in state frames (about 0.1 s at 60 fps)
+static const int kFlashFrames = 6;
+
+// Rotation step of the red state rectangle, in radians per execute call (about 3 degrees)
+static const double kStateRotationStep = 3.0 * M_PI / 180.0;
+
+static const float kBlue[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+static const float kRed[4] = { 1.0f, 0.0f, 0.0f, 1.0f };
+
+// Fills a rectangle of the given size, centred at (centerX, centerY) and rotated by angleRadians
+static void fillRotatedRect(float* outMem, int width, int height,
+	double centerX, double centerY, double rectWidth, double rectHeight,
+	double angleRadians, const float color[4])
+{
+	double cosRot = cos(angleRadians);
+	double sinRot = sin(angleRadians);
+	double halfWidth = rectWidth / 2.0;
+	double halfHeight = rectHeight / 2.0;
+
+	for (int y = 0; y < height; ++y)
+	{
+		for (int x = 0; x < width; ++x)
+		{
+			double px = x - centerX;
+			double py = y - centerY;
+			double rotX = px * cosRot + py * sinRot;
+			double rotY = -px * sinRot + py * cosRot;
+
+			if (rotX >= -halfWidth && rotX < halfWidth &&
+				rotY >= -halfHeight && rotY < halfHeight)
+			{
+				int idx = 4 * (y * width + x);
+				outMem[idx + 0] = color[0];
+				outMem[idx + 1] = color[1];
+				outMem[idx + 2] = color[2];
+				outMem[idx + 3] = color[3];
+			}
+		}
+	}
+}
+
 extern "C"
 {
 
@@ -61,10 +102,10 @@ BlueRectTOP::BlueRectTOP(const OP_NodeInfo* info, TOP_Context* context) :
 	myNodeInfo(info),
 	myContext(context),
 	myExecuteCount(0),
-	myTotalTime(0.0),
+	myTimelineTime(0.0),
 	myActiveChannel(0),
 	myFlashing(false),
-	myFlashUntil(0.0),
+	myFlashUntilFrame(0),
 	myTurnOnTime(-kTurnOnDuration)
 {
 }
@@ -90,12 +131,15 @@ BlueRectTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 	const int width = sizeDesc.width > 0 ? (int)sizeDesc.width : 512;
 	const int height = sizeDesc.height > 0 ? (int)sizeDesc.height : 512;
 
-	// Update time
-	double frameTime = 1.0 / 60.0;
-	myTotalTime += frameTime;
+	// Timeline time: pauses with the timeline and moves back when the user rewinds
+	const OP_TimeInfo* timeInfo = inputs->getTimeInfo();
+	if (timeInfo && timeInfo->rate > 0.0)
+	{
+		myTimelineTime = timeInfo->frame / timeInfo->rate;
+	}
 
 	// A switch shows white for 0.1 s, then the other channel is displayed
-	bool showWhite = myFlashing && myTotalTime < myFlashUntil;
+	bool showWhite = myFlashing && myExecuteCount < myFlashUntilFrame;
 	if (myFlashing && !showWhite)
 	{
 		myFlashing = false;
@@ -200,56 +244,32 @@ BlueRectTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 		}
 	}
 
-	// Draw blue rectangle with animation
-	int rectWidth = 32;
-	int rectHeight = 32;
-	int cycleTime = 5;
+	// Blue rectangle: moves on timeline time, rotation comes from the Rotation parameter
+	const double rectWidth = 32.0;
+	const double rectHeight = 32.0;
+	const double cycleTime = 5.0;
 
 	// Get Y height parameter
 	double yHeightNorm = inputs->getParDouble("Yheight");
 	int rectY = (int)(yHeightNorm * (height - rectHeight));
 
 	// Calculate horizontal position
-	double cycleProgress = fmod(myTotalTime, cycleTime);
+	double cycleProgress = fmod(myTimelineTime, cycleTime);
 	int rectX = (int)(cycleProgress / cycleTime * (width - rectWidth));
 
 	// Get rotation parameter
 	double rotationNorm = inputs->getParDouble("Rotation");
-	double rotationDegrees = rotationNorm * 360.0;
-	double rotationRadians = rotationDegrees * M_PI / 180.0;
-	double cosRot = cos(rotationRadians);
-	double sinRot = sin(rotationRadians);
+	double rotationRadians = rotationNorm * 2.0 * M_PI;
+	fillRotatedRect(outMem, width, height, rectX + rectWidth / 2.0, rectY + rectHeight / 2.0,
+		rectWidth, rectHeight, rotationRadians, kBlue);
 
-	// Rectangle center
-	double centerX = rectX + rectWidth / 2.0;
-	double centerY = rectY + rectHeight / 2.0;
-	double halfWidth = rectWidth / 2.0;
-	double halfHeight = rectHeight / 2.0;
-
-	// Draw rotated rectangle
-	for (int y = 0; y < height; ++y)
-	{
-		for (int x = 0; x < width; ++x)
-		{
-			double px = x - centerX;
-			double py = y - centerY;
-			double rotX = px * cosRot + py * sinRot;
-			double rotY = -px * sinRot + py * cosRot;
-
-			if (rotX >= -halfWidth && rotX < halfWidth &&
-				rotY >= -halfHeight && rotY < halfHeight)
-			{
-				int idx = 4 * (y * width + x);
-				outMem[idx + 0] = 0.0f;
-				outMem[idx + 1] = 0.0f;
-				outMem[idx + 2] = 1.0f;
-				outMem[idx + 3] = 1.0f;
-			}
-		}
-	}
+	// Red rectangle: rotates by a fixed angle per execute call, so it follows the state, not the timeline
+	const double stateAngle = myExecuteCount * kStateRotationStep;
+	fillRotatedRect(outMem, width, height, width * 0.25, height * 0.5,
+		rectWidth, rectHeight, stateAngle, kRed);
 
 	// Turn-on effect: brightness rises from 0 to full while a radial vignette shrinks to nothing
-	double turnOnElapsed = myTotalTime - myTurnOnTime;
+	double turnOnElapsed = myTimelineTime - myTurnOnTime;
 	if (turnOnElapsed < kTurnOnDuration)
 	{
 		float brightness = (float)(turnOnElapsed / kTurnOnDuration);
@@ -301,7 +321,7 @@ BlueRectTOP::getInfoCHOPChan(int32_t index, OP_InfoCHOPChan* chan, void* /* rese
 	else if (index == 1)
 	{
 		chan->name->setString("totalTime");
-		chan->value = (float)myTotalTime;
+		chan->value = (float)myTimelineTime;
 	}
 }
 
@@ -413,10 +433,10 @@ BlueRectTOP::pulsePressed(const char* name, void* /* reserved1 */)
 	if (strcmp(name, "Switch") == 0)
 	{
 		myFlashing = true;
-		myFlashUntil = myTotalTime + 0.1;
+		myFlashUntilFrame = myExecuteCount + kFlashFrames;
 	}
 	else if (strcmp(name, "Turnon") == 0)
 	{
-		myTurnOnTime = myTotalTime;
+		myTurnOnTime = myTimelineTime;
 	}
 }

@@ -33,13 +33,16 @@ private:
 	const OP_NodeInfo*	myNodeInfo;
 	TOP_Context*		myContext;
 	
+	// State frame: counts execute calls and never goes back (the TV state cannot rewind)
 	int					myExecuteCount;
-	double				myTotalTime;
+	// Timeline time in seconds (frame / rate); follows the timeline, including rewinds
+	double				myTimelineTime;
 
 	// Displayed channel (0 or 1), and the white flash shown before the channel changes
 	int					myActiveChannel;
 	bool				myFlashing;
-	double				myFlashUntil;
+	// State frame at which the white flash ends
+	int					myFlashUntilFrame;
 
 	// Time of the last Turnon pulse; the turn-on effect lasts kTurnOnDuration seconds after it
 	double				myTurnOnTime;
