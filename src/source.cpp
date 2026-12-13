@@ -174,12 +174,24 @@ ImageSource::ImageSource(const cv::Mat& _img) :
   offset(),
   number(imageSourceCount++)
 {
+  this->initImage();
+}
+
+
+void ImageSource::initImage()
+{
+  if (this->img.empty())
+  {
+    this->setEmptyPlaceholder();
+  }
   this->resizeImage();
 }
 
+
 void ImageSource::resizeImage()
 {
-  if (std::abs(this->vertUnderscan - this->prevVerticalUnderscan) > 1e-6 ||
+  if (this->needResize ||
+      std::abs(this->vertUnderscan - this->prevVerticalUnderscan) > 1e-6 ||
       std::abs(this->horizUnderscan - this->prevHorizontalUnderscan) > 1e-6 ||
       this->lineOverscan != this->prevLineOverscan ||
       this->img.size() != this->resizedImg.size())
@@ -194,13 +206,14 @@ void ImageSource::resizeImage()
     this->offset.y = (ANALOGTV_VISLINES - fittedSize.height) / 2;
 
     cv::resize(this->img, this->resizedImg, fittedSize, 0, 0, cv::INTER_LINEAR);
+    this->needResize = false;
   }
 }
 
 
 void ImageSource::update(AnalogInput& input, double time)
 {
-  this->resizeImage();
+  this->initImage();
 
   this->setupSync(input);
 
@@ -208,6 +221,33 @@ void ImageSource::update(AnalogInput& input, double time)
 
   this->finishFrame(input, time);
 }
+
+
+void ImageSource::setEmptyPlaceholder()
+{
+  cv::Size outSize(ANALOGTV_VISLINES * 4 / 3, ANALOGTV_VISLINES);
+  this->img = cv::Mat(outSize, CV_8UC4, cv::Scalar(128, 64, 0, 255));
+
+  int baseline = 0;
+  double scale = 2.0;
+  std::string text = "no input";
+  cv::Size szOsd = cv::getTextSize(text, cv::FONT_HERSHEY_PLAIN, scale, 1, &baseline);
+  cv::Mat osd(szOsd.height + baseline, szOsd.width, CV_8UC4, cv::Scalar(128, 64, 0, 255));
+  cv::putText(osd, text, {0, osd.rows - baseline}, cv::FONT_HERSHEY_PLAIN, scale, cv::Scalar::all(255), 1);
+  cv::Mat resized;
+  cv::resize(osd, resized, {}, signalStretch, 1.0);
+  const cv::Point textOrg((outSize.width  - resized.cols) / 2,
+                          (outSize.height - resized.rows) / 2);
+  // the text can be larger than a small frame: only the visible part is copied
+  const cv::Rect visible = cv::Rect(textOrg, resized.size()) & cv::Rect(cv::Point(), outSize);
+  if (!visible.empty())
+  {
+    resized(visible - textOrg).copyTo(this->img(visible));
+  }
+
+  this->needResize = true;
+}
+
 
 // the sources can be tuned later for different size or other params
 std::shared_ptr<Source> Source::create(const nlohmann::json& j)
