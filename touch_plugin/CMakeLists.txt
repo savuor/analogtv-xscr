@@ -1,6 +1,9 @@
 # Added from the root CMakeLists.txt, which sets TD_INSTALLATION_PATH and TD_USER_PLUGIN_PATH
 project(BlueRectTOP CXX)
 
+# Uses the same OpenCV 5 as the main project; pass -DOpenCV_DIR=<...>/opencv/build/x64/vc16/lib
+find_package(OpenCV REQUIRED)
+
 # Add current directory for SDK headers (we have copies of the needed headers)
 include_directories("${CMAKE_CURRENT_SOURCE_DIR}")
 
@@ -22,6 +25,9 @@ set_target_properties(BlueRectTOP PROPERTIES
 	SUFFIX ".dll"
 	LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )
+
+target_include_directories(BlueRectTOP PRIVATE ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(BlueRectTOP PRIVATE ${OpenCV_LIBS})
 
 # Platform-specific settings
 if(MSVC)

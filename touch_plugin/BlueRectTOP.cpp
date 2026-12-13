@@ -2,6 +2,8 @@
 
 #include "BlueRectTOP.h"
 
+#include <opencv2/core.hpp>
+
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
@@ -108,6 +110,8 @@ BlueRectTOP::BlueRectTOP(const OP_NodeInfo* info, TOP_Context* context) :
 	myFlashUntilFrame(0),
 	myTurnOnTime(-kTurnOnDuration)
 {
+	// Temporary check that OpenCV is linked: print its version to stdout
+	printf("OpenCV version: %s\n", cv::getVersionString().c_str());
 }
 
 BlueRectTOP::~BlueRectTOP()
