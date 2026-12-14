@@ -262,6 +262,14 @@ AnalogTVTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 		rec.hfloss_enable = inputs->getParInt(inputParam(index, "hfloss").c_str()) != 0;
 
 		atv::ImageSource& source = *state.sources[i];
+		source.displayTimestamp = inputs->getParInt(inputParam(index, "displaytimestamp").c_str()) != 0;
+		source.vertUnderscan = inputs->getParDouble(inputParam(index, "vertunderscan").c_str());
+		source.horizUnderscan = inputs->getParDouble(inputParam(index, "horizunderscan").c_str());
+		source.lineOverscan = inputs->getParInt(inputParam(index, "lineoverscan").c_str());
+		source.filter_enabled = inputs->getParInt(inputParam(index, "filterenabled").c_str()) != 0;
+		source.vertical_smoothing = inputs->getParInt(inputParam(index, "verticalsmoothing").c_str()) != 0;
+		source.do_ssavi = inputs->getParInt(inputParam(index, "dossavi").c_str()) != 0;
+		source.do_cb = inputs->getParInt(inputParam(index, "docb").c_str()) != 0;
 		if (!state.connected.empty())
 		{
 			const OP_TOPInput* input = inputs->getInputTOP(state.connected[i]);
@@ -366,6 +374,16 @@ AnalogTVTOP::setupParameters(OP_ParameterManager* manager, void* /* reserved1 */
 		addFloatParam(manager, inputParam(index, "multipath"), "Multipath", ipage, 0.0, 0.0, 1.0);
 		addFloatParam(manager, inputParam(index, "freqerr"), "Frequency error", ipage, 0.0, -3.0, 3.0);
 		addToggleParam(manager, inputParam(index, "hfloss"), "Enable hfloss (for multipath)", ipage, false);
+
+		// Per-source settings, defaults are those of atv::Source
+		addToggleParam(manager, inputParam(index, "displaytimestamp"), "Display timestamp", ipage, false);
+		addFloatParam(manager, inputParam(index, "vertunderscan"), "Vertical underscan", ipage, 1.0, 0.1, 2.0);
+		addFloatParam(manager, inputParam(index, "horizunderscan"), "Horizontal underscan", ipage, 1.0, 0.1, 2.0);
+		addIntParam(manager, inputParam(index, "lineoverscan"), "Line overscan", ipage, 0, 0, 100);
+		addToggleParam(manager, inputParam(index, "filterenabled"), "Filter enabled", ipage, true);
+		addToggleParam(manager, inputParam(index, "verticalsmoothing"), "Vertical smoothing", ipage, true);
+		addToggleParam(manager, inputParam(index, "dossavi"), "Apply SSAVI", ipage, false);
+		addToggleParam(manager, inputParam(index, "docb"), "Apply color burst", ipage, true);
 	}
 }
 
