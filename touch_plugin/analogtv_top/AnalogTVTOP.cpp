@@ -22,9 +22,9 @@ static const uint64_t kTVSeed = 1;
 static const int kInputsPerChannel = 2;
 static const int kNumInputs = 4;
 
-static const char* kNoiseParam[2] = { "Ch1noise", "Ch2noise" };
-static const char* kChannelPage[2] = { "Channel 0", "Channel 1" };
-static const char* kInputPage[kNumInputs] = { "Input 0", "Input 1", "Input 2", "Input 3" };
+static const char* kNoiseParam[2] = { "Ch0noise", "Ch1noise" };
+static const char* kNoiseLabel[2] = { "Channel 0 noise", "Channel 1 noise" };
+static const char* kInputPage[kNumInputs] = { "Input 0/0", "Input 0/1", "Input 1/0", "Input 1/1" };
 
 static std::string inputParam(int index, const char* suffix)
 {
@@ -333,17 +333,20 @@ AnalogTVTOP::setupParameters(OP_ParameterManager* manager, void* /* reserved1 */
 {
 	// Common settings of the analog TV
 	const char* page = "TV";
-	addFloatParam(manager, "Brightness", "Brightness", page, 1.5, -0.75, 1.5);
+	// Color settings
 	addFloatParam(manager, "Tint", "Tint", page, 5.0, 0.0, 360.0);
 	addFloatParam(manager, "Color", "Color", page, 0.7, 0.0, 5.0);
+	addFloatParam(manager, "Brightness", "Brightness", page, 1.5, -0.75, 1.5);
 	addFloatParam(manager, "Contrast", "Contrast", page, 1.5, 0.0, 5.0);
-	addFloatParam(manager, "Tvheight", "Height", page, 1.0, 0.5, 2.0);
+	// TV geometry settings
 	addFloatParam(manager, "Tvwidth", "Width", page, 1.0, 0.5, 2.0);
+	addFloatParam(manager, "Tvheight", "Height", page, 1.0, 0.5, 2.0);
 	addFloatParam(manager, "Squish", "Squish", page, 0.0, 0.0, 1.0);
-	addFloatParam(manager, "Shrinkprob", "Shrink pulse probability", page, 0.01, 0.0, 1.0);
-	addFloatParam(manager, "Hdesync", "Horizontal desync", page, 0.0, -5.0, 5.0);
 	addFloatParam(manager, "Squeezebottom", "Squeeze bottom", page, 0.0, -1.0, 4.0);
+	// Miscellaneous settings
+	addFloatParam(manager, "Shrinkprob", "Shrink pulse probability", page, 0.01, 0.0, 1.0);
 	addToggleParam(manager, "Flutter", "Use flutter horizontal desync", page, false);
+	addFloatParam(manager, "Hdesync", "Horizontal desync", page, 0.0, -5.0, 5.0);
 	addIntParam(manager, "Chcycles", "Channel change cycles", page, 200000, 0, 1000000);
 
 	// Pulses: switch channel (one-frame event) and restart the turn-on effect
@@ -362,28 +365,28 @@ AnalogTVTOP::setupParameters(OP_ParameterManager* manager, void* /* reserved1 */
 	// Per-channel noise
 	for (int channel = 0; channel < 2; ++channel)
 	{
-		addFloatParam(manager, kNoiseParam[channel], "Noise", kChannelPage[channel], 0.04, 0.0, 5.0);
+		addFloatParam(manager, kNoiseParam[channel], kNoiseLabel[channel], page, 0.04, 0.0, 5.0);
 	}
 
 	// Per-input reception settings
 	for (int index = 0; index < kNumInputs; ++index)
 	{
 		const char* ipage = kInputPage[index];
+		addFloatParam(manager, inputParam(index, "level"), "Level", ipage, 0.3, 0.01, 2.0);	
+		addFloatParam(manager, inputParam(index, "multipath"), "Multipath", ipage, 0.0, 0.0, 1.0);	
 		addFloatParam(manager, inputParam(index, "ofs"), "Offset", ipage, 0.0, 0.0, double(atv::ANALOGTV_SIGNAL_LEN) - 1.0);
-		addFloatParam(manager, inputParam(index, "level"), "Level", ipage, 0.3, 0.01, 2.0);
-		addFloatParam(manager, inputParam(index, "multipath"), "Multipath", ipage, 0.0, 0.0, 1.0);
 		addFloatParam(manager, inputParam(index, "freqerr"), "Frequency error", ipage, 0.0, -3.0, 3.0);
 		addToggleParam(manager, inputParam(index, "hfloss"), "Enable hfloss (for multipath)", ipage, false);
 
 		// Per-source settings, defaults are those of atv::Source
+		addToggleParam(manager, inputParam(index, "dossavi"), "Apply SSAVI", ipage, false);
+		addToggleParam(manager, inputParam(index, "docb"), "Apply color burst", ipage, true);
+		addToggleParam(manager, inputParam(index, "filterenabled"), "Filter enabled", ipage, true);
+		addToggleParam(manager, inputParam(index, "verticalsmoothing"), "Vertical smoothing", ipage, true);		
 		addToggleParam(manager, inputParam(index, "displaytimestamp"), "Display timestamp", ipage, false);
 		addFloatParam(manager, inputParam(index, "vertunderscan"), "Vertical underscan", ipage, 1.0, 0.1, 2.0);
 		addFloatParam(manager, inputParam(index, "horizunderscan"), "Horizontal underscan", ipage, 1.0, 0.1, 2.0);
 		addIntParam(manager, inputParam(index, "lineoverscan"), "Line overscan", ipage, 0, 0, 100);
-		addToggleParam(manager, inputParam(index, "filterenabled"), "Filter enabled", ipage, true);
-		addToggleParam(manager, inputParam(index, "verticalsmoothing"), "Vertical smoothing", ipage, true);
-		addToggleParam(manager, inputParam(index, "dossavi"), "Apply SSAVI", ipage, false);
-		addToggleParam(manager, inputParam(index, "docb"), "Apply color burst", ipage, true);
 	}
 }
 
