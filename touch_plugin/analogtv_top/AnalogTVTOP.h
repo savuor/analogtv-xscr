@@ -42,6 +42,8 @@ private:
 		// Input{N} parameter set used by each reception (the placeholder uses the channel's first input)
 		std::vector<int> paramIndex;
 		std::vector<atv::AnalogReception> receptions;
+		// Last Input{N}ofs value written to each reception; ofs drifts in the engine by freqerr each frame
+		std::vector<double> appliedOfs;
 		std::vector<std::unique_ptr<atv::ImageSource>> sources;
 	};
 

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <string>
 
 // Output size used when the node has no suggested size
@@ -167,6 +168,7 @@ AnalogTVTOP::updateChannelLayout(int channel, const OP_Inputs* inputs)
 	state.receptions.clear();
 	state.sources.clear();
 	state.receptions.reserve(state.paramIndex.size());
+	state.appliedOfs.assign(state.paramIndex.size(), std::numeric_limits<double>::quiet_NaN());
 	state.sources.reserve(state.paramIndex.size());
 	for (size_t i = 0; i < state.paramIndex.size(); ++i)
 	{
@@ -247,7 +249,13 @@ AnalogTVTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 	{
 		atv::AnalogReception& rec = state.receptions[i];
 		const int index = state.paramIndex[i];
-		rec.ofs = inputs->getParDouble(inputParam(index, "ofs").c_str());
+		// ofs is state (the engine adds freqerr each frame), so the parameter is written only when it changes
+		const double ofsParam = inputs->getParDouble(inputParam(index, "ofs").c_str());
+		if (ofsParam != state.appliedOfs[i])
+		{
+			rec.ofs = ofsParam;
+			state.appliedOfs[i] = ofsParam;
+		}
 		rec.level = inputs->getParDouble(inputParam(index, "level").c_str());
 		rec.multipath = inputs->getParDouble(inputParam(index, "multipath").c_str());
 		rec.freqerr = inputs->getParDouble(inputParam(index, "freqerr").c_str());
