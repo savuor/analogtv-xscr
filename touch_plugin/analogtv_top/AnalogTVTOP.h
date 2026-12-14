@@ -51,10 +51,8 @@ private:
 
 	// State frame: counts execute calls, never goes back; drives the analog TV state
 	int					myStateFrame;
-	// Timeline time in seconds (frame / rate); follows the timeline, including rewinds
-	double				myTimelineTime;
-	// Timeline time of the last Turnon pulse; the TV turn-on effect is measured from it
-	double				myTurnOnTime;
+	// State frame of the last Turnon pulse; the TV turn-on effect is measured from it
+	int					myTurnOnStateFrame;
 
 	// Pulses are set from pulsePressed and consumed by execute
 	std::atomic<bool>	mySwitchPending;

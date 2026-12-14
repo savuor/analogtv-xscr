@@ -13,7 +13,7 @@
 static const int kFallbackWidth = 640;
 static const int kFallbackHeight = 480;
 
-// The state frame counter is converted to seconds at this rate, only for the source timestamp overlay
+// The state frame counter is converted to seconds at this rate: for the source timestamp overlay and the turn-on time
 static const double kStateFps = 60.0;
 
 // Seed of the analog TV object and its random generator; fixed so that the same state gives the same frame
@@ -120,8 +120,7 @@ DestroyTOPInstance(TOP_CPlusPlusBase* instance, TOP_Context * /* context */)
 
 AnalogTVTOP::AnalogTVTOP(const OP_NodeInfo* /* info */, TOP_Context* context) :
 	myStateFrame(0),
-	myTimelineTime(0.0),
-	myTurnOnTime(0.0),
+	myTurnOnStateFrame(0),
 	mySwitchPending(false),
 	myTurnOnPending(false),
 	myContext(context),
@@ -182,18 +181,11 @@ AnalogTVTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 {
 	myStateFrame++;
 
-	// Timeline time: pauses with the timeline and moves back when the user rewinds
-	const OP_TimeInfo* timeInfo = inputs->getTimeInfo();
-	if (timeInfo && timeInfo->rate > 0.0)
-	{
-		myTimelineTime = timeInfo->frame / timeInfo->rate;
-	}
-
 	// Pulses are one-frame events: consume them here
 	const bool switchChannel = mySwitchPending.exchange(false);
 	if (myTurnOnPending.exchange(false))
 	{
-		myTurnOnTime = myTimelineTime;
+		myTurnOnStateFrame = myStateFrame;
 	}
 	if (switchChannel)
 	{
@@ -221,7 +213,7 @@ AnalogTVTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 	}
 
 	atv::Knobs knobs;
-	knobs.timeSinceStart = std::max(0.0, myTimelineTime - myTurnOnTime);
+	knobs.timeSinceStart = (myStateFrame - myTurnOnStateFrame) / kStateFps;
 	knobs.brightness = inputs->getParDouble("Brightness");
 	knobs.tint = inputs->getParDouble("Tint");
 	knobs.color = inputs->getParDouble("Color");
