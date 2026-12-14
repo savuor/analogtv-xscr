@@ -1,24 +1,23 @@
-# Bluerect TOP (TouchDesigner C++ plugin)
+# Analog TV TOP (TouchDesigner C++ plugin)
 
-A CPU TOP that blends up to 4 input TOPs per channel, then draws a moving blue rectangle on the result.
+A CPU TOP that runs the analog TV engine from `src/` (the same `analogtv_core` library used by the CLI and GUI) on TouchDesigner inputs.
 
 ## Behaviour
 
-- Operator type `Bluerect` (search for "Bluerect" in TouchDesigner). Execute mode `CPUMem`, 1 to 4 inputs.
-- Output size comes from the node's suggested output (Resolution); falls back to 512x512.
-- Each input is tiled (wrapped by modulo) across the output.
+- Operator type `Analogtv` (label "Analog TV"). Execute mode `CPUMem`.
+- Output size comes from the node's suggested output (Resolution); falls back to 512x512. When the size changes, the TV object is rebuilt.
 - Two channels. The displayed channel is `myActiveChannel`.
-  - Channel 1 blends `Input1`/`Input2` with `Blend`.
-  - Channel 2 blends `Ch2input1`/`Ch2input2` with `Ch2blend`.
-  - Blend: `out = in1*(1-blend) + in2*blend`. Missing or unreadable inputs count as black.
-  - Pulse `Switch` shows a white flash for 6 state frames (about 0.1 s at 60 fps), then toggles the active channel. The flash follows the state frame count, not the timeline.
-- Pulse `Turnon` restarts a 5 s TV turn-on effect: brightness rises linearly from 0 to full, and a centred radial vignette shrinks to nothing. There is no effect after 5 s.
-- Input menu values are `"0"` to `"3"` (default 0 and 1).
-- `Yheight` (0 to 1, clamped) sets the rectangle's Y position.
-- `Rotation` (0 to 1 maps to 0 to 360 degrees, not clamped) rotates the 32x32 blue rectangle.
-- The blue rectangle moves horizontally on timeline time: `x = fmod(timelineTime, 5) / 5 * (width - 32)`, where `timelineTime = frame / rate` from `getTimeInfo()`. It pauses with the timeline and follows rewinds.
-- A red 32x32 rectangle sits at 1/4 width, mid-height. It rotates by 3 degrees per execute call, so it follows the state frame count, which never goes back.
-- Info CHOP channels: `executeCount` (state frame), `totalTime` (timeline seconds).
+  - Channel 0 uses inputs 0 and 1. Channel 1 uses inputs 2 and 3.
+  - A connected input adds a reception to its channel. An unconnected input adds none.
+  - A channel with no connected inputs gets one placeholder reception with an empty image.
+- Pulse `Switch` toggles the active channel. It is a one-frame event, and the TV's channel-change transition runs from there.
+- Pulse `Turnon` restarts the turn-on effect. Its time is counted in state frames (`kStateFps` = 60), not timeline time, so it does not follow rewinds.
+- Common settings are on the `TV` page: tint, color, brightness, contrast, TV width and height, squish, bottom squeeze, shrink probability, flutter, horizontal desync, channel change cycles.
+- Per-channel noise: `Ch0noise` and `Ch1noise`, also on the `TV` page.
+- Per-input pages `Input 0/0`, `Input 0/1`, `Input 1/0`, `Input 1/1` (channel/reception): level, multipath, offset, frequency error, hfloss, and the `ImageSource` settings (SSAVI, color burst, filter, vertical smoothing, timestamp, underscan, line overscan). Parameter names are `Input{N}level`, `Input{N}ofs`, and so on, where N is the input index.
+- Offset (`Input{N}ofs`) is applied only when its value changes. The engine adds `freqerr` to `ofs` every frame, so applying the parameter every frame would cancel that drift.
+- The output is forced to opaque (alpha 255). The engine writes alpha 0, and the CLI and GUI ignore it.
+- Orientation: the input is downloaded with `verticalFlip` and the output is uploaded with `TOP_FirstPixel::TopLeft`, so no `flip()` is needed.
 
 ## Output buffer
 
