@@ -240,6 +240,8 @@ AnalogTVTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 
 	OP_TOPInputDownloadOptions opts;
 	opts.pixelFormat = OP_PixelFormat::BGRA8Fixed;
+	// OpenCV rows go top to bottom, TD textures go bottom to top
+	opts.verticalFlip = true;
 
 	for (size_t i = 0; i < state.receptions.size(); ++i)
 	{
@@ -295,6 +297,8 @@ AnalogTVTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 	uploadInfo.textureDesc.height = height;
 	uploadInfo.textureDesc.texDim = OP_TexDim::e2D;
 	uploadInfo.textureDesc.pixelFormat = OP_PixelFormat::BGRA8Fixed;
+	// The buffer is top row first, as the engine draws it
+	uploadInfo.firstPixel = TOP_FirstPixel::TopLeft;
 
 	output->uploadBuffer(&buf, uploadInfo, nullptr);
 }
