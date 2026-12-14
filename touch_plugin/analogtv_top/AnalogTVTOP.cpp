@@ -291,6 +291,15 @@ AnalogTVTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 	OP_SmartRef<TOP_Buffer> buf = myContext->createOutputBuffer(bufferSize, TOP_BufferFlags::None, nullptr);
 	cv::Mat4b dst(height, width, (cv::Vec4b*)buf->data);
 	frame.copyTo(dst);
+	// The engine leaves alpha at 0; TD would composite the picture as semi-transparent
+	for (int y = 0; y < dst.rows; ++y)
+	{
+		cv::Vec4b* row = dst[y];
+		for (int x = 0; x < dst.cols; ++x)
+		{
+			row[x][3] = 255;
+		}
+	}
 
 	TOP_UploadInfo uploadInfo;
 	uploadInfo.textureDesc.width = width;
