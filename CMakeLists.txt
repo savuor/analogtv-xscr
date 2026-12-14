@@ -52,35 +52,36 @@ include_directories(
     ${QT_INCLUDE_DIRS}
 )
 
-add_executable(analogtv-cli
-    "./src/analogtv-cli.cpp"
+# Analog TV engine shared by the CLI, the GUI and the TouchDesigner plugin
+add_library(analogtv_core STATIC
     "./src/source.cpp"
     "./src/video_source.cpp"
     "./src/output.cpp"
     "./src/analogtv.cpp"
     "./src/analogtv_input.cpp"
     "./src/utils.cpp"
+)
+
+target_include_directories(analogtv_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src" ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(analogtv_core PUBLIC ${OpenCV_LIBS} nlohmann_json::nlohmann_json Threads::Threads)
+
+add_executable(analogtv-cli
+    "./src/analogtv-cli.cpp"
     "./src/control.cpp"
     "./src/random_control.cpp"
     "./src/recorded_control.cpp"
 )
 
-target_link_libraries(analogtv-cli PRIVATE ${OpenCV_LIBS} nlohmann_json::nlohmann_json Threads::Threads)
+target_link_libraries(analogtv-cli PRIVATE analogtv_core)
 
 add_executable(analogtv-gui
     "./src/analogtv-gui.cpp"
     "./src/json_settings.cpp"
     "./src/control_window.cpp"
     "./src/qt_output.cpp"
-    "./src/source.cpp"
-    "./src/video_source.cpp"
-    "./src/output.cpp"
-    "./src/analogtv.cpp"
-    "./src/analogtv_input.cpp"
-    "./src/utils.cpp"
 )
 
-target_link_libraries(analogtv-gui PRIVATE ${OpenCV_LIBS} ${QT_LIBRARIES} nlohmann_json::nlohmann_json Threads::Threads)
+target_link_libraries(analogtv-gui PRIVATE analogtv_core ${QT_LIBRARIES})
 
 # TouchDesigner plugin: built only if the TouchDesigner SDK is found, otherwise skipped (e.g. on Linux)
 if(WIN32)
@@ -91,8 +92,8 @@ set(TD_INSTALLATION_PATH "${_td_default_install_path}" CACHE PATH "TouchDesigner
 set(TD_USER_PLUGIN_PATH "${_td_default_plugin_path}" CACHE PATH "TouchDesigner user plugins directory (plugin is installed here)")
 
 if(EXISTS "${TD_INSTALLATION_PATH}/Samples/CPlusPlus/CPUMemoryTOP")
-    message(STATUS "TouchDesigner found at ${TD_INSTALLATION_PATH}, BlueRectTOP plugin will be built")
+    message(STATUS "TouchDesigner found at ${TD_INSTALLATION_PATH}, TouchDesigner plugins will be built")
     add_subdirectory(touch_plugin)
 else()
-    message(STATUS "TouchDesigner not found (TD_INSTALLATION_PATH='${TD_INSTALLATION_PATH}'), skipping BlueRectTOP plugin")
+    message(STATUS "TouchDesigner not found (TD_INSTALLATION_PATH='${TD_INSTALLATION_PATH}'), skipping TouchDesigner plugins")
 endif()

@@ -38,5 +38,8 @@ endif()
 # "cmake --install" copies the plugin DLL to the TouchDesigner user plugins folder
 install(TARGETS BlueRectTOP RUNTIME DESTINATION "${TD_USER_PLUGIN_PATH}")
 
+# Analog TV plugin: uses the analogtv_core library defined in the root CMakeLists.txt
+add_subdirectory(analogtv_top)
+
 
 
