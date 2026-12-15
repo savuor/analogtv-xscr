@@ -20,9 +20,8 @@ namespace atv
    apply an ahistorical tv-like effect to a larger image, increase
    this resolution multiplier.
  */
-#ifndef ANALOGTV_SCALE
-# define ANALOGTV_SCALE 1
-#endif
+// TODO: Investigate why setting to 2 causes strange phase shifts (tint)
+const int ANALOGTV_SCALE = 1;
 
 /*
   You'll need these to generate standard NTSC TV signals

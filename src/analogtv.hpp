@@ -286,7 +286,7 @@ private:
 public:
 
   AnalogTV(uint64_t seed = 0);
-  void configure(int outWidth, int outHeight);
+  void configureSize(int outWidth, int outHeight);
   void draw_signal(const std::vector<float>& rx_signal, double rx_signal_level, cv::Mat4b outBuffer);
 
   void set_knobs(const Knobs& knobs);
@@ -319,6 +319,8 @@ public:
   cv::Mat4b outBuffer;
 
   SetTopBox(uint64_t seed, int outWidth, int outHeight);
+
+  void resize(int outWidth, int outHeight);
 
   void setKnobs(const Knobs& knobs);
   cv::Mat4b draw(double noiselevel, bool switchChannel, const std::vector<AnalogReception>& receptions);

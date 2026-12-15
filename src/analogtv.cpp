@@ -118,7 +118,8 @@ constexpr float puramp(float powerUp, float tc, float start, float over)
 
 static const double float_low8_ofs=8388608.0;
 
-void AnalogTV::configure(int _outWidth, int _outHeight)
+
+void AnalogTV::configureSize(int _outWidth, int _outHeight)
 {
   this->outWidth  = _outWidth;
   this->outHeight = _outHeight;
@@ -135,49 +136,44 @@ void AnalogTV::configure(int _outWidth, int _outHeight)
 
      If it's very close (2.5%) to a multiple of VISLINES, make it exact
      For example, it maps 1024 => 1000.
-   */
-  double percent = 0.15;
-  double min_ratio =  4.0 / 3.0 * (1 - percent);
-  double max_ratio = 16.0 / 9.0 * (1 + percent);
-  double crazy_min_ratio = 10.0;
-  double crazy_max_ratio = 1.0/crazy_min_ratio;
-  double ratio;
-  double height_snap = 0.025;
+  */
+  const double percent = 0.15;
+  const double min_ratio =  4.0 / 3.0 * (1 - percent);
+  const double max_ratio = 16.0 / 9.0 * (1 + percent);
+  const double crazy_min_ratio = 10.0;
+  const double crazy_max_ratio = 1.0/crazy_min_ratio;
 
   int hlim = this->outHeight;
   int wlim = this->outWidth;
-  ratio = wlim / (double) hlim;
-
-  min_ratio = 0.1;
-  max_ratio = 10;
+  const double ratio = wlim / (double) hlim;
 
   std::string debugPrint1 = std::to_string(wlim) + "x" + std::to_string(hlim);
   std::string debugPrint2 = " in " + std::to_string(this->outWidth) + "x" + std::to_string(this->outHeight);
   std::string debugPrint3 = " (" + std::to_string(min_ratio) + " < " + std::to_string(ratio) + " < " + std::to_string(max_ratio) + ")";
-  if (wlim < 266 || hlim < 200)
-    {
-      wlim = 266;
-      hlim = 200;
-      // debug mode
-      Log::write(3, "size: minimal: " + debugPrint1 + debugPrint2 + debugPrint3);
-    }
+  if (wlim < ANALOGTV_VISLINES * 4 / 3 || hlim < ANALOGTV_VISLINES)
+  {
+    wlim = ANALOGTV_VISLINES * 4 / 3;
+    hlim = ANALOGTV_VISLINES;
+    // debug mode
+    Log::write(3, "size: minimal: " + debugPrint1 + debugPrint2 + debugPrint3);
+  }
   else if (ratio > min_ratio && ratio < max_ratio)
-    {
-      // debug mode
-      Log::write(3, "size: close enough: " + debugPrint1 + debugPrint3);
-    }
+  {
+    // debug mode
+    Log::write(3, "size: close enough: " + debugPrint1 + debugPrint3);
+  }
   else if (ratio >= max_ratio)
-    {
-      wlim = (int)(hlim*max_ratio);
-      // debug mode
-      Log::write(3, "size: center H: " + debugPrint1 + debugPrint2 + debugPrint3);
-    }
+  {
+    wlim = (int)(hlim*max_ratio);
+    // debug mode
+    Log::write(3, "size: center H: " + debugPrint1 + debugPrint2 + debugPrint3);
+  }
   else /* ratio <= min_ratio */
-    {
-      hlim = (int)(wlim/min_ratio);
-      // debug mode
-      Log::write(3, "size: center V: " + debugPrint1 + debugPrint2 + debugPrint3);
-    }
+  {
+    hlim = (int)(wlim/min_ratio);
+    // debug mode
+    Log::write(3, "size: center V: " + debugPrint1 + debugPrint2 + debugPrint3);
+  }
 
   if (ratio < crazy_min_ratio || ratio > crazy_max_ratio)
   {
@@ -190,6 +186,7 @@ void AnalogTV::configure(int _outWidth, int _outHeight)
   }
 
   // Snap the height to the nearest multiple of ANALOGTV_VISLINES if it's close enough
+  const double height_snap = 0.025;
   int height_diff = ((hlim + ANALOGTV_VISLINES/2) % ANALOGTV_VISLINES) - ANALOGTV_VISLINES/2;
   if (height_diff != 0 && abs(height_diff) < hlim * height_snap)
   {
@@ -1178,14 +1175,13 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   overall_top = std::max(overall_top, 0);
   overall_bot = std::min(overall_bot, this->useheight);
 
+  // Copy image to output buffer with cropping and centering
   if (overall_bot > overall_top)
   {
     int screen_xo = ( this->outWidth  - this->usewidth  )/2;
     int screen_yo = ( this->outHeight - this->useheight )/2;
 
-    int /* dest_x = screen_xo, */ dest_y = screen_yo + overall_top;
-    unsigned w = this->usewidth, h = overall_bot - overall_top;
-
+    unsigned w = this->usewidth;
     if (screen_xo < 0)
     {
       w += screen_xo;
@@ -1193,15 +1189,17 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
     }
     w = std::min((int)w, std::min(this->outWidth - screen_xo, this->image.cols));
 
-    if (dest_y < 0)
+    unsigned h = overall_bot - overall_top;
+    screen_yo += overall_top;
+    if (screen_yo < 0)
     {
-      h += dest_y;
-      overall_top -= dest_y;
-      dest_y = 0;
+      h += screen_yo;
+      overall_top -= screen_yo;
+      screen_yo = 0;
     }
-    h = std::min((int)h, std::min(this->outHeight - dest_y, this->image.rows - overall_top));
+    h = std::min((int)h, std::min(this->outHeight - screen_yo, this->image.rows - overall_top));
 
-    this->image(cv::Rect(0, overall_top, w, h)).copyTo(outBuffer(cv::Rect(screen_xo, dest_y, w, h)));
+    this->image(cv::Rect(0, overall_top, w, h)).copyTo(outBuffer(cv::Rect(screen_xo, screen_yo, w, h)));
   }
 }
 
@@ -1244,7 +1242,7 @@ void AnalogReception::update(cv::RNG& rng)
 SetTopBox::SetTopBox(uint64_t seed, int outWidth, int outHeight):
   tv(seed), receiver(seed), rxSignal(ANALOGTV_SIGNAL_LEN + 2*ANALOGTV_H), outBuffer(outHeight, outWidth)
 {
-  tv.configure(outWidth, outHeight);
+  tv.configureSize(outWidth, outHeight);
 }
 
 
@@ -1252,6 +1250,13 @@ void SetTopBox::setKnobs(const Knobs& knobs)
 {
   tv.set_knobs(knobs);
   receiver.channel_change_cycles = knobs.channelChangeCycles;
+}
+
+
+void SetTopBox::resize(int outWidth, int outHeight)
+{
+  tv.configureSize(outWidth, outHeight);
+  outBuffer.create(outHeight, outWidth);
 }
 
 
