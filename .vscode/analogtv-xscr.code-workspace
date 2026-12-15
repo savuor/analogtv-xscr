@@ -105,7 +105,7 @@
 				"preLaunchTask": "CMake: build",
 				"args": [
 					"--verbose", "2",
-					"--control", "${workspaceFolder}/control counter.json",
+					"--control", "${workspaceFolder}/control_counter.json",
 						],
 				"stopAtEntry": false,
 				"cwd": "${fileDirname}",
