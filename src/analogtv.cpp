@@ -350,20 +350,15 @@ void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, int lineno, unsi
   //          multiq2[0],multiq2[1],multiq2[2],multiq2[3]);
   // }
 
-  float delay[MAXDELAY + ANALOGTV_PIC_LEN];
-
-  int delayPtr = ANALOGTV_PIC_LEN - MAXDELAY;
-  for (int i = 0; i < 5; i++) delay[i + delayPtr]=0.0f;
+  float delay[MAXDELAY] = {};
+  int delayPtr = 0;
 
   assert(start >= 0);
   assert(end < ANALOGTV_PIC_LEN + 10);
 
-  delayPtr = ANALOGTV_PIC_LEN - MAXDELAY;
-  for (int i = 0; i < 24; i++) delay[delayPtr + i]=0.0;
-
   float brightadd = this->brightness_control * 100.0f - ANALOGTV_BLACK_LEVEL;
 
-  for (int i = start; i < end; i++, delayPtr--)
+  for (int i = start; i < end; i++, delayPtr = (delayPtr + MAXDELAY - 1) % MAXDELAY)
   {
     /* Now filter them. These are infinite impulse response filters
        calculated by the script at
@@ -382,22 +377,22 @@ void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, int lineno, unsi
        Delay about 2 */
 
     float sig = rx_signal[i + signal_offset];
-    delay[delayPtr + 0] = sig * 0.0469904257251935f * this->agclevel;
-    delay[delayPtr + 8] = +1.0f*(delay[delayPtr + 6] + delay[delayPtr + 0])
-                          +4.0f*(delay[delayPtr + 5] + delay[delayPtr + 1])
-                          +7.0f*(delay[delayPtr + 4] + delay[delayPtr + 2])
-                          +8.0f*(delay[delayPtr + 3])
-                          -0.0176648f * delay[delayPtr + 12]
-                          -0.4860288f * delay[delayPtr + 10];
-    it_yiq[i].y = delay[delayPtr + 8] + brightadd;
+    delay[(delayPtr + 0) % MAXDELAY] = sig * 0.0469904257251935f * this->agclevel;
+    delay[(delayPtr + 8) % MAXDELAY] = +1.0f*(delay[(delayPtr + 6) % MAXDELAY] + delay[(delayPtr + 0) % MAXDELAY])
+                                       +4.0f*(delay[(delayPtr + 5) % MAXDELAY] + delay[(delayPtr + 1) % MAXDELAY])
+                                       +7.0f*(delay[(delayPtr + 4) % MAXDELAY] + delay[(delayPtr + 2) % MAXDELAY])
+                                       +8.0f*(delay[(delayPtr + 3) % MAXDELAY])
+                                       -0.0176648f * delay[(delayPtr + 12) % MAXDELAY]
+                                       -0.4860288f * delay[(delayPtr + 10) % MAXDELAY];
+    it_yiq[i].y = delay[(delayPtr + 8) % MAXDELAY] + brightadd;
   }
 
   if (colormode)
   {
-    delayPtr = ANALOGTV_PIC_LEN - MAXDELAY;
-    for (int i = 0; i < 27; i++) delay[delayPtr + i]=0.0;
+    delayPtr = 0;
+    for (int i = 0; i < MAXDELAY; i++) delay[i] = 0.0f;
 
-    for (int i = start; i < end; i++, delayPtr--)
+    for (int i = start; i < end; i++, delayPtr = (delayPtr + MAXDELAY - 1) % MAXDELAY)
     {
       float sig = rx_signal[i + signal_offset];
 
@@ -407,20 +402,20 @@ void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, int lineno, unsi
          Delay about 3.
       */
 
-      delay[delayPtr + 0] = sig*multiq2[i&3] * 0.0833333333333f;
-      it_yiq[i].i = delay[delayPtr + 8] =
-                    +1.0f*(delay[delayPtr + 5] + delay[delayPtr + 0])
-                    +3.0f*(delay[delayPtr + 4] + delay[delayPtr + 1])
-                    +4.0f*(delay[delayPtr + 3] + delay[delayPtr + 2])
-                    -0.3333333333f * delay[delayPtr + 10];
+      delay[(delayPtr + 0) % MAXDELAY] = sig*multiq2[i&3] * 0.0833333333333f;
+      it_yiq[i].i = delay[(delayPtr + 8) % MAXDELAY] =
+                    +1.0f*(delay[(delayPtr + 5) % MAXDELAY] + delay[(delayPtr + 0) % MAXDELAY])
+                    +3.0f*(delay[(delayPtr + 4) % MAXDELAY] + delay[(delayPtr + 1) % MAXDELAY])
+                    +4.0f*(delay[(delayPtr + 3) % MAXDELAY] + delay[(delayPtr + 2) % MAXDELAY])
+                    -0.3333333333f * delay[(delayPtr + 10) % MAXDELAY];
 
-      delay[delayPtr + 16] = sig*multiq2[(i+3)&3] * 0.0833333333333f;
+      delay[(delayPtr + 16) % MAXDELAY] = sig*multiq2[(i+3)&3] * 0.0833333333333f;
 
-      it_yiq[i].q = delay[delayPtr + 24] =
-                    +1.0f*(delay[delayPtr + (16+5)] + delay[delayPtr + (16+0)])
-                    +3.0f*(delay[delayPtr + (16+4)] + delay[delayPtr + (16+1)])
-                    +4.0f*(delay[delayPtr + (16+3)] + delay[delayPtr + (16+2)])
-                    -0.3333333333f * delay[delayPtr + (24+2)];
+      it_yiq[i].q = delay[(delayPtr + 24) % MAXDELAY] =
+                    +1.0f*(delay[(delayPtr + 16+5) % MAXDELAY] + delay[(delayPtr + 16+0) % MAXDELAY])
+                    +3.0f*(delay[(delayPtr + 16+4) % MAXDELAY] + delay[(delayPtr + 16+1) % MAXDELAY])
+                    +4.0f*(delay[(delayPtr + 16+3) % MAXDELAY] + delay[(delayPtr + 16+2) % MAXDELAY])
+                    -0.3333333333f * delay[(delayPtr + 24+2) % MAXDELAY];
     }
   }
   else
