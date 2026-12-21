@@ -217,7 +217,7 @@ private:
 
   float agclevel;
 
-  int usewidth, useheight, xrepl, subwidth;
+  int usewidth, useheight;
   cv::Mat4b image; /* usewidth * useheight */
   int outWidth, outHeight;
 

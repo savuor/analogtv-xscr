@@ -199,11 +199,6 @@ void AnalogTV::configureSize(int _outWidth, int _outHeight)
     this->usewidth=wlim;
     this->useheight=hlim;
 
-    //TODO: fix this behavior
-    this->xrepl = 1 + this->usewidth / 640;
-    this->xrepl = std::min(this->xrepl, 2);
-    this->subwidth = this->usewidth / this->xrepl;
-
     this->image = cv::Mat4b(this->useheight, this->usewidth);
   }
 }
@@ -213,8 +208,6 @@ AnalogTV::AnalogTV(uint64_t seed) :
 
   usewidth(),
   useheight(),
-  xrepl(),
-  subwidth(),
   image(),
   outWidth(),
   outHeight(),
@@ -782,6 +775,10 @@ void Receiver::add_signal(const AnalogReception& rec, unsigned start, unsigned e
 
 void AnalogTV::blast_imagerow(const std::vector<cv::Vec3f>& rgbf, int ytop, int ybot)
 {
+  //TODO: fix this behavior
+  int xrepl = 1 + this->usewidth / 640;
+  xrepl = std::min(xrepl, 2);
+
   std::vector<cv::Vec4b*> level_copyfrom(3, nullptr);
 
   unsigned lineheight = ybot - ytop;
@@ -816,12 +813,12 @@ void AnalogTV::blast_imagerow(const std::vector<cv::Vec3f>& rgbf, int ytop, int 
 
         cv::Vec4b v((unsigned char) rgb[2], (unsigned char) rgb[1], (unsigned char) rgb[0], 0);
 
-        rowdata[i*this->xrepl + 0] = v;
+        rowdata[i*xrepl + 0] = v;
 
         // 1 or 2
-        if (this->xrepl >= 2)
+        if (xrepl >= 2)
         {
-          rowdata[i*this->xrepl + 1] = v;
+          rowdata[i*xrepl + 1] = v;
         }
       }
     }
@@ -831,7 +828,12 @@ void AnalogTV::blast_imagerow(const std::vector<cv::Vec3f>& rgbf, int ytop, int 
 
 void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector<float>& rx_signal)
 {
-  std::vector<cv::Vec3f> raw_rgb(this->subwidth);
+  //TODO: fix this behavior
+  int xrepl = 1 + this->usewidth / 640;
+  xrepl = std::min(xrepl, 2);
+  int subwidth = this->usewidth / xrepl;
+
+  std::vector<cv::Vec3f> raw_rgb(subwidth);
 
   // from ANALOGTV_TOP to ANALOGTV_BOT
   for (int lineno = range.start; lineno < range.end; lineno++)
@@ -851,25 +853,26 @@ void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector
 
     float bloomthisrow = std::clamp(-10.0f * this->crtload[lineno], -10.f, 2.0f);
 
-    float shiftthisrow = (slineno < 16) ? this->horiz_desync * (expf(-0.17f * slineno) * (0.7f + cosf(slineno*0.6f))) : 0.f;
+    const int desync_shift = 16;
+    float shiftthisrow = (slineno < desync_shift) ? this->horiz_desync * (expf(-0.17f * slineno) * (0.7f + cosf(slineno*0.6f))) : 0.f;
 
     float viswidth = ANALOGTV_PIC_LEN * 0.79f - 5.0f * bloomthisrow;
     float middle = ANALOGTV_PIC_LEN/2 - shiftthisrow;
 
     float scanwidth = this->width_control * puramp(this->time_since_beginning, 0.5f, 0.3f, 1.0f);
 
-    int scw = (int)(this->subwidth * scanwidth);
-    if (scw > this->subwidth)
-        scw = this->subwidth;
+    int scw = (int)(subwidth * scanwidth);
+    if (scw > subwidth)
+        scw = subwidth;
 
-    int scl = this->subwidth/2 - scw/2;
-    int scr = this->subwidth/2 + scw/2;
+    int scl = subwidth/2 - scw/2;
+    int scr = subwidth/2 + scw/2;
 
-    int pixrate = (int)((viswidth*65536.0f*1.0f)/this->subwidth/scanwidth);
+    int pixrate = (int)((viswidth*65536.0f*1.0f)/subwidth/scanwidth);
     int scanstart_i = (int)((middle-viswidth*0.5f)*65536.0f);
     int scanend_i = (ANALOGTV_PIC_LEN-1)*65536;
     int squishright_i = (int)((middle+viswidth*(0.25f + 0.25f * puramp(this->time_since_beginning, 2.0f, 0.0f, 1.1f) - this->squish_control)) *65536.0f);
-    int squishdiv = this->subwidth/15;
+    int squishdiv = subwidth/15;
 
     assert(scanstart_i>=0);
 
