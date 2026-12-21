@@ -434,39 +434,6 @@ void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, int lineno, unsi
 }
 
 
-void AnalogTV::setup_frame(double rx_signal_level)
-{
-  /*  int i,x,y;*/
-
-  if (this->flutter_horiz_desync)
-  {
-    /* Horizontal sync during vertical sync instability. */
-
-    this->horiz_desync += (float)(-0.10*(this->horiz_desync-3.0) +
-                                  this->rng.uniform(-0x80, 0x80) *
-                                  this->rng.uniform(-0x80, 0x80) *
-                                  this->rng.uniform(-0x80, 0x80) * 0.000001);
-  }
-
-  /* let's leave it to process shrinkpulse */
-  if (this->rng() % 100 < this->shrinkpulse_probability * 100)
-  {
-    this->shrinkpulse = this->rng() % ANALOGTV_V;
-  }
-
-  if (std::abs(rx_signal_level) > std::numeric_limits<double>::epsilon())
-    this->agclevel = (float)(1.0/rx_signal_level);
-
-//TODO: make logs
-  // printf("filter: ");
-  // for (i=0; i<ANALOGTV_GHOSTFIR_LEN; i++)
-  // {
-  //   printf(" %0.3f",this->ghostfir[i]);
-  // }
-  // printf(" siglevel=%g agc=%g\n", siglevel, this->agclevel);
-}
-
-
 void AnalogTV::sync(const std::vector<float>& rx_signal)
 {
   float osc, filt;
@@ -1064,7 +1031,25 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   this->image.setZero();
   outBuffer.setZero();
 
-  this->setup_frame(rx_signal_level);
+  if (this->flutter_horiz_desync)
+  {
+    /* Horizontal sync during vertical sync instability. */
+    this->horiz_desync += (float)(-0.10*(this->horiz_desync-3.0) +
+                                  this->rng.uniform(-0x80, 0x80) *
+                                  this->rng.uniform(-0x80, 0x80) *
+                                  this->rng.uniform(-0x80, 0x80) * 0.000001);
+  }
+
+  /* let's leave it to process shrinkpulse */
+  if (this->rng() % 100 < this->shrinkpulse_probability * 100)
+  {
+    this->shrinkpulse = this->rng() % ANALOGTV_V;
+  }
+
+  if (std::abs(rx_signal_level) > std::numeric_limits<double>::epsilon())
+  {
+    this->agclevel = (float)(1.0/rx_signal_level);
+  }
 
   this->sync(rx_signal);
 
