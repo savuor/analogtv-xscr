@@ -298,7 +298,7 @@ private:
     float y,i,q;
   };
 
-  void  ntsc_to_yiq(const std::vector<float>& rx_signal, int lineno, unsigned int signal_offset, int start, int end,
+  void  ntsc_to_yiq(const std::vector<float>& rx_signal, double line_cb_phase[4], unsigned int signal_offset, int start, int end,
                     std::vector<analogtv_yiq_s>& it_yiq) const;
   void  sync(const std::vector<float>& rx_signal);
   void  setup_levels(double avgheight);

@@ -311,7 +311,7 @@ AnalogTV::AnalogTV(uint64_t seed) :
 
 */
 
-void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, int lineno, unsigned int signal_offset, int start, int end,
+void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, double line_cb_phase[4], unsigned int signal_offset, int start, int end,
                            std::vector<analogtv_yiq_s>& it_yiq) const
 {
   enum {MAXDELAY=32};
@@ -322,10 +322,10 @@ void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, int lineno, unsi
 
   bool colormode;
   {
-    double cb_i=(this->line_cb_phase[lineno][(2+phasecorr)&3]-
-                 this->line_cb_phase[lineno][(0+phasecorr)&3])/16.0;
-    double cb_q=(this->line_cb_phase[lineno][(3+phasecorr)&3]-
-                 this->line_cb_phase[lineno][(1+phasecorr)&3])/16.0;
+    double cb_i=(line_cb_phase[(2+phasecorr)&3]-
+                 line_cb_phase[(0+phasecorr)&3])/16.0;
+    double cb_q=(line_cb_phase[(3+phasecorr)&3]-
+                 line_cb_phase[(1+phasecorr)&3])/16.0;
 
     colormode = (cb_i * cb_i + cb_q * cb_q) > 2.8;
 
@@ -410,7 +410,6 @@ void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, int lineno, unsi
                     -0.3333333333f * delay[(delayPtr + 10) % MAXDELAY];
 
       delay[(delayPtr + 16) % MAXDELAY] = sig*multiq2[(i+3)&3] * 0.0833333333333f;
-
       it_yiq[i].q = delay[(delayPtr + 24) % MAXDELAY] =
                     +1.0f*(delay[(delayPtr + 16+5) % MAXDELAY] + delay[(delayPtr + 16+0) % MAXDELAY])
                     +3.0f*(delay[(delayPtr + 16+4) % MAXDELAY] + delay[(delayPtr + 16+1) % MAXDELAY])
@@ -823,9 +822,7 @@ void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector
 
     float scanwidth = this->width_control * puramp(this->time_since_beginning, 0.5f, 0.3f, 1.0f);
 
-    int scw = (int)(subwidth * scanwidth);
-    if (scw > subwidth)
-        scw = subwidth;
+    int scw = std::min(subwidth, (int)(subwidth * scanwidth));
 
     int scl = subwidth/2 - scw/2;
     int scr = subwidth/2 + scw/2;
@@ -846,7 +843,7 @@ void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector
     //                 scl,scr,scw);
 
     std::vector<analogtv_yiq_s> yiq(ANALOGTV_PIC_LEN + 10);
-    this->ntsc_to_yiq(rx_signal, lineno, signal_offset, (scanstart_i>>16)-10, (scanend_i>>16)+10, yiq);
+    this->ntsc_to_yiq(rx_signal, this->line_cb_phase[lineno], signal_offset, (scanstart_i>>16)-10, (scanend_i>>16)+10, yiq);
 
     float pixbright = this->contrast_control * puramp(this->time_since_beginning, 1.0f, 0.0f, 1.0f) / (0.5f+0.5f*this->puheight) * 1024.0f/100.0f;
     int pixmultinc = pixrate;
