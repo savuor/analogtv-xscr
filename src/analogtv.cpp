@@ -1230,31 +1230,31 @@ void AnalogReception::update(cv::RNG& rng)
 SetTopBox::SetTopBox(uint64_t seed, int outWidth, int outHeight):
   tv(seed), receiver(seed), rxSignal(ANALOGTV_SIGNAL_LEN + 2*ANALOGTV_H), outBuffer(outHeight, outWidth)
 {
-  tv.configureSize(outWidth, outHeight);
+  this->tv.configureSize(outWidth, outHeight);
 }
 
 
 void SetTopBox::setKnobs(const Knobs& knobs)
 {
-  tv.set_knobs(knobs);
-  receiver.channel_change_cycles = knobs.channelChangeCycles;
+  this->tv.set_knobs(knobs);
+  this->receiver.channel_change_cycles = knobs.channelChangeCycles;
 }
 
 
 void SetTopBox::resize(int outWidth, int outHeight)
 {
-  tv.configureSize(outWidth, outHeight);
-  outBuffer.create(outHeight, outWidth);
+  this->tv.configureSize(outWidth, outHeight);
+  this->outBuffer.create(outHeight, outWidth);
 }
 
 
 cv::Mat4b SetTopBox::draw(double noiselevel, bool switchChannel, const std::vector<AnalogReception>& receptions)
 {
-  receiver.receive(noiselevel, switchChannel, receptions, rxSignal);
+  this->receiver.receive(noiselevel, switchChannel, receptions, this->rxSignal);
   double rxSignalLevel = atv::Receiver::get_rx_signal_level(noiselevel, receptions);
-  tv.draw_signal(rxSignal, rxSignalLevel, outBuffer);
+  this->tv.draw_signal(this->rxSignal, rxSignalLevel, this->outBuffer);
 
-  return outBuffer;
+  return this->outBuffer;
 }
 
 } // ::atv
