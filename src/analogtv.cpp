@@ -736,10 +736,6 @@ void Receiver::add_signal(const AnalogReception& rec, unsigned start, unsigned e
 
 void AnalogTV::blast_imagerow(const std::vector<cv::Vec3f>& rgbf, int ytop, int ybot)
 {
-  //TODO: fix this behavior
-  int xrepl = 1 + this->usewidth / 640;
-  xrepl = std::min(xrepl, 2);
-
   std::vector<cv::Vec4b*> level_copyfrom(3, nullptr);
 
   unsigned lineheight = ybot - ytop;
@@ -774,13 +770,7 @@ void AnalogTV::blast_imagerow(const std::vector<cv::Vec3f>& rgbf, int ytop, int 
 
         cv::Vec4b v((unsigned char) rgb[2], (unsigned char) rgb[1], (unsigned char) rgb[0], 0);
 
-        rowdata[i*xrepl + 0] = v;
-
-        // 1 or 2
-        if (xrepl >= 2)
-        {
-          rowdata[i*xrepl + 1] = v;
-        }
+        rowdata[i] = v;
       }
     }
   }
@@ -789,12 +779,7 @@ void AnalogTV::blast_imagerow(const std::vector<cv::Vec3f>& rgbf, int ytop, int 
 
 void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector<float>& rx_signal)
 {
-  //TODO: fix this behavior
-  int xrepl = 1 + this->usewidth / 640;
-  xrepl = std::min(xrepl, 2);
-  int subwidth = this->usewidth / xrepl;
-
-  std::vector<cv::Vec3f> raw_rgb(subwidth);
+  std::vector<cv::Vec3f> raw_rgb(this->usewidth);
 
   // from ANALOGTV_TOP to ANALOGTV_BOT
   for (int lineno = range.start; lineno < range.end; lineno++)
@@ -822,16 +807,16 @@ void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector
 
     float scanwidth = this->width_control * puramp(this->time_since_beginning, 0.5f, 0.3f, 1.0f);
 
-    int scw = std::min(subwidth, (int)(subwidth * scanwidth));
+    int scw = std::min(this->usewidth, (int)(this->usewidth * scanwidth));
 
-    int scl = subwidth/2 - scw/2;
-    int scr = subwidth/2 + scw/2;
+    int scl = this->usewidth/2 - scw/2;
+    int scr = this->usewidth/2 + scw/2;
 
-    int pixrate = (int)((viswidth*65536.0f*1.0f)/subwidth/scanwidth);
+    int pixrate = (int)((viswidth*65536.0f*1.0f)/this->usewidth/scanwidth);
     int scanstart_i = (int)((middle-viswidth*0.5f)*65536.0f);
     int scanend_i = (ANALOGTV_PIC_LEN-1)*65536;
     int squishright_i = (int)((middle+viswidth*(0.25f + 0.25f * puramp(this->time_since_beginning, 2.0f, 0.0f, 1.1f) - this->squish_control)) *65536.0f);
-    int squishdiv = subwidth/15;
+    int squishdiv = this->usewidth/15;
 
     assert(scanstart_i>=0);
 
