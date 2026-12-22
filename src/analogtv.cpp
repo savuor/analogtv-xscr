@@ -311,7 +311,7 @@ AnalogTV::AnalogTV(uint64_t seed) :
 
 */
 
-void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, double line_cb_phase[4], unsigned int signal_offset, int start, int end,
+void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, double cb_phase_line[4], unsigned int signal_offset, int start, int end,
                            std::vector<analogtv_yiq_s>& it_yiq) const
 {
   enum {MAXDELAY=32};
@@ -322,10 +322,10 @@ void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, double line_cb_p
 
   bool colormode;
   {
-    double cb_i=(line_cb_phase[(2+phasecorr)&3]-
-                 line_cb_phase[(0+phasecorr)&3])/16.0;
-    double cb_q=(line_cb_phase[(3+phasecorr)&3]-
-                 line_cb_phase[(1+phasecorr)&3])/16.0;
+    double cb_i=(cb_phase_line[(2+phasecorr)&3]-
+                 cb_phase_line[(0+phasecorr)&3])/16.0;
+    double cb_q=(cb_phase_line[(3+phasecorr)&3]-
+                 cb_phase_line[(1+phasecorr)&3])/16.0;
 
     colormode = (cb_i * cb_i + cb_q * cb_q) > 2.8;
 
