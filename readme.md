@@ -11,6 +11,7 @@ Output can be done to video file, GUI window and image list simultaneously.
 
 The software based on a tool called `analogtv-cli` from [XScreensaver](https://www.jwz.org/xscreensaver/) stripped to the minimum.
 The original code is written by [Trevor Blackwell](https://tlb.org/), [Jamie Zawinski](https://jwz.org/) and the team.
+Some performance and image quality improvements were made, such as better horizontal interpolation, accurate line mask, and many more.
 
 It resembles a picture on an old TV set so well that I always wanted to have this as a filter.
 

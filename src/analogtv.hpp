@@ -235,10 +235,7 @@ private:
   double cb_phase[4];
   double line_cb_phase[ANALOGTV_V][4];
 
-  struct {
-    int index;
-    double value;
-  } leveltable[ANALOGTV_MAX_LINEHEIGHT+1][ANALOGTV_MAX_LINEHEIGHT+1];
+  std::vector<float> vert_intensities;
 
   float puheight;
 
@@ -301,9 +298,7 @@ private:
   void  ntsc_to_yiq(const std::vector<float>& rx_signal, double line_cb_phase[4], unsigned int signal_offset, int start, int end,
                     std::vector<analogtv_yiq_s>& it_yiq) const;
   void  sync(const std::vector<float>& rx_signal);
-  void  setup_levels(double avgheight);
 
-  void  blast_imagerow(const std::vector<cv::Vec3f>& rgbf, int ytop, int ybot);
   void  parallel_for_draw_lines(const cv::Range& r, const std::vector<float>& rx_signal);
 };
 

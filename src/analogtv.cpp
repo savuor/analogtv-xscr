@@ -225,7 +225,7 @@ AnalogTV::AnalogTV(uint64_t seed) :
   cb_phase(),
   line_cb_phase(),
 
-  leveltable(),
+  vert_intensities(),
 
   puheight(),
   rng(seed),
@@ -522,36 +522,6 @@ void AnalogTV::sync(const std::vector<float>& rx_signal)
   }
 }
 
-// static double
-// analogtv_levelmult(const analogtv *it, int level)
-// {
-//   static const double levelfac[3]={-7.5, 5.5, 24.5};
-//   return (40.0 + levelfac[level]*puramp(it, 3.0, 6.0, 1.0))/256.0;
-// }
-
-// static int
-// analogtv_level(const analogtv *it, int y, int ytop, int ybot)
-// {
-//   int level;
-//   if (ybot-ytop>=7) {
-//     if (y==ytop || y==ybot-1) level=0;
-//     else if (y==ytop+1 || y==ybot-2) level=1;
-//     else level=2;
-//   }
-//   else if (ybot-ytop>=5) {
-//     if (y==ytop || y==ybot-1) level=0;
-//     else level=2;
-//   }
-//   else if (ybot-ytop>=3) {
-//     if (y==ytop) level=0;
-//     else level=2;
-//   }
-//   else {
-//     level=2;
-//   }
-//   return level;
-// }
-
 /*
   The point of this stuff is to ensure that when useheight is not a
   multiple of VISLINES so that TV scan lines map to different numbers
@@ -561,42 +531,7 @@ void AnalogTV::sync(const std::vector<float>& rx_signal)
   it interpolates extra black lines.
  */
 
-void AnalogTV::setup_levels(double avgheight)
-{
-  static const double levelfac[3] = {-7.5, 5.5, 24.5};
-
-  for (int height = 0; height < avgheight + 2.0 && height <= ANALOGTV_MAX_LINEHEIGHT; height++)
-  {
-    for (int i = 0; i < height; i++)
-    {
-      this->leveltable[height][i].index = 2;
-    }
-    
-    if (avgheight >= 3)
-    {
-      this->leveltable[height][0].index=0;
-    }
-
-    if (avgheight >= 5)
-    {
-      if (height >= 1)
-        this->leveltable[height][height-1].index=0;
-    }
-    if (avgheight >= 7)
-    {
-      this->leveltable[height][1].index=1;
-      if (height >= 2)
-        this->leveltable[height][height-2].index=1;
-    }
-
-    for (int i = 0; i<height; i++)
-    {
-      this->leveltable[height][i].value = (40.0 + levelfac[this->leveltable[height][i].index] * puramp(this->time_since_beginning, 3.0, 6.0, 1.0)) / 256.0;
-    }
-
-  }
-}
-
+// AnalogTV::setup_levels was removed
 
 static unsigned int rnd_seek(unsigned a, unsigned c, unsigned rnd, unsigned dist)
 {
@@ -733,49 +668,7 @@ void Receiver::add_signal(const AnalogReception& rec, unsigned start, unsigned e
   }
 }
 
-
-void AnalogTV::blast_imagerow(const std::vector<cv::Vec3f>& rgbf, int ytop, int ybot)
-{
-  std::vector<cv::Vec4b*> level_copyfrom(3, nullptr);
-
-  unsigned lineheight = ybot - ytop;
-  lineheight = std::min(lineheight, (unsigned)ANALOGTV_MAX_LINEHEIGHT);
-
-  for (int y = ytop; y < ybot; y++)
-  {
-    cv::Vec4b *rowdata = this->image[y];
-    unsigned line = y-ytop;
-
-    int   level     = this->leveltable[lineheight][line].index;
-    float levelmult = (float)(this->leveltable[lineheight][line].value);
-
-    if (level_copyfrom[level])
-    {
-      memcpy((void*)rowdata, (void*)level_copyfrom[level], this->image.step);
-    }
-    else
-    {
-      level_copyfrom[level] = rowdata;
-
-      for (size_t i = 0; i < rgbf.size(); i++)
-      {
-        cv::Vec3f val = rgbf[i];
-
-        cv::Vec4i rgb;
-        for (int j = 0; j < 3; j++)
-        {
-          //rgb[j] = this->gamma_correction_table[std::clamp(int(val[j] * levelmult), 0, ANALOGTV_CV_MAX-1)];
-          rgb[j] = this->gamma_correction_table[std::min(int(val[j] * levelmult), ANALOGTV_CV_MAX-1)];
-        }
-
-        cv::Vec4b v((unsigned char) rgb[2], (unsigned char) rgb[1], (unsigned char) rgb[0], 0);
-
-        rowdata[i] = v;
-      }
-    }
-  }
-}
-
+// AnalogTV::blast_imagerow was removed
 
 void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector<float>& rx_signal)
 {
@@ -830,6 +723,7 @@ void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector
     std::vector<analogtv_yiq_s> yiq(ANALOGTV_PIC_LEN + 10);
     this->ntsc_to_yiq(rx_signal, this->line_cb_phase[lineno], signal_offset, (scanstart_i>>16)-10, (scanend_i>>16)+10, yiq);
 
+    // 1024 scaling for gamma correction table
     float pixbright = this->contrast_control * puramp(this->time_since_beginning, 1.0f, 0.0f, 1.0f) / (0.5f+0.5f*this->puheight) * 1024.0f/100.0f;
     int pixmultinc = pixrate;
     int i = scanstart_i;
@@ -887,7 +781,26 @@ void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector
       rrpIdx++;
     }
 
-    this->blast_imagerow(raw_rgb, ytop, ybot);
+    for (int y = ytop; y < ybot; y++)
+    {
+      cv::Vec4b *rowdata = this->image[y];
+      double vert_intensity = this->vert_intensities[y];
+
+      for (size_t j = 0;  j < raw_rgb.size(); j++)
+      {
+        cv::Vec3f val = raw_rgb[j];
+
+        cv::Vec4i rgb;
+        for (int k = 0; k < 3; k++)
+        {
+          rgb[k] = this->gamma_correction_table[std::clamp(int(val[k] * vert_intensity), 0, ANALOGTV_CV_MAX-1)];
+        }
+
+        cv::Vec4b v((unsigned char) rgb[2], (unsigned char) rgb[1], (unsigned char) rgb[0], 0);
+
+        rowdata[j] = v;
+      }
+    }
   }
 }
 
@@ -997,6 +910,46 @@ void AnalogTV::set_knobs(const Knobs& knobs)
 }
 
 
+class RationalPulse
+{
+public:
+    // T > 0 is the period, c >= 0 controls the dip width
+    RationalPulse(double T, double c)
+        : T_(T), c_(c),
+          r_(std::hypot(1.0, c)),
+          sum_(r_ + c),
+          m_(1.0 / sum_),
+          mean_(r_ / sum_)
+    { }
+
+    double operator()(double t) const
+    {
+        const double s = std::sin(kPi * std::remainder(t, T_) / T_);
+        const double s2 = s * s;
+        const double den = c_ * c_ + s2;
+        return den > 0.0 ? r_ * r_ * s2 / den : 0.0;
+    }
+
+    double integral(double t0, double t1) const
+    {
+        return mean_ * (t1 - t0) - (periodic(t1) - periodic(t0));
+    }
+
+private:
+    static constexpr double kPi = 3.14159265358979323846;
+
+    double periodic(double t) const
+    {
+        const double phi = 2.0 * kPi * std::remainder(t, T_) / T_;
+        const double angle = std::atan2(m_ * std::sin(phi),
+                                        sum_ - m_ * std::cos(phi));
+        return T_ / kPi * c_ * r_ * angle;
+    }
+
+    double T_, c_, r_, sum_, m_, mean_;
+};
+
+
 void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal_level, cv::Mat4b outBuffer)
 {
   /*  int bigloadchange,drawcount;*/
@@ -1038,7 +991,19 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   this->crtload[ANALOGTV_TOP-1] = (float)(baseload);
   this->puheight = puramp(this->time_since_beginning, 2.0, 1.0, 1.3f) * this->height_control * (1.125f - 0.125f * puramp(this->time_since_beginning, 2.0, 2.0, 1.1f));
 
-  this->setup_levels(this->puheight * (double)this->useheight/(double)ANALOGTV_VISLINES);
+  double line_height = this->puheight * (double)this->useheight/(double)ANALOGTV_VISLINES;
+
+  this->vert_intensities.resize(this->useheight);
+  double line_sharpness = 1.0; // 0.1;
+  RationalPulse lines {line_height, line_sharpness};
+  for (int i = 0; i < this->useheight; i++)
+  {
+    // imitates old behavior of leveltable:
+    // static const double levelfac[3] = {-7.5, 5.5, 24.5};
+    // this->leveltable[height][i].value = (40.0 + levelfac[this->leveltable[height][i].index] * puramp(this->time_since_beginning, 3.0, 6.0, 1.0)) / 256.0;
+    double integral = lines.integral(i, (i + 1));
+    this->vert_intensities[i] = (float)(((40.0 - 7.5) + 32.0 * integral * puramp(this->time_since_beginning, 3.0, 6.0, 1.0)) / 256.0);
+  }
 
   /* calculate tint once per frame */
   /* Christopher Mosher argues that this should use 33 degress instead of
