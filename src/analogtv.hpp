@@ -112,6 +112,8 @@ struct Knobs
 
   int channelChangeCycles; // default 200000, number of cycles to change channel
 
+  double lineSharpness; // default 1.0
+
   const Properties properties;
 
   Knobs()
@@ -121,6 +123,7 @@ struct Knobs
       horizontalDesync(0.0), squeezeBottom(0.0),
       useFlutterHorizontalDesync(false),
       channelChangeCycles(200000),
+      lineSharpness(1.0),
       properties({
         //            data type         GUI control type    min         max     default  description                     pointer
         {"timeSinceStart",
@@ -148,7 +151,9 @@ struct Knobs
         {"useFlutterHorizontalDesync",
           {PropertyType::Bool,   ControlType::CheckBox,     0.0,        1.0,       0.0, "Use flutter horizontal desync", &useFlutterHorizontalDesync}},
         {"channelChangeCycles",
-          {PropertyType::Int,    ControlType::IntSpin,      0.0, 1000'000.0, 200'000.0, "Channel change cycles",         &channelChangeCycles}}
+          {PropertyType::Int,    ControlType::IntSpin,      0.0, 1000'000.0, 200'000.0, "Channel change cycles",         &channelChangeCycles}},
+        {"lineSharpness",
+          {PropertyType::Double, ControlType::DoubleSpin,   0.1,        2.0,       1.0, "Line sharpness",                &lineSharpness}}
       })
   { }
 
@@ -175,6 +180,7 @@ struct Knobs
       squeezeBottom = other.squeezeBottom;
       useFlutterHorizontalDesync = other.useFlutterHorizontalDesync;
       channelChangeCycles = other.channelChangeCycles;
+      lineSharpness = other.lineSharpness;
     }
     return *this;
   }
@@ -279,6 +285,8 @@ private:
   // int hashnoise_enable;
 
   float shrinkpulse_probability;
+
+  float line_sharpness;
 
   cv::Mat rawRgbBuffer;
 

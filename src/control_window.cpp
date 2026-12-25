@@ -372,6 +372,7 @@ ControlWindow::ControlWindow(atv::Knobs& knobs, atv::ChanSetting& channel,
   addKnobControl("horizontalDesync",           miscContent, miscGrid, miscRow++);
   addKnobControl("shrinkpulseProbability",     miscContent, miscGrid, miscRow++);
   addKnobControl("channelChangeCycles",        miscContent, miscGrid, miscRow++);
+  addKnobControl("lineSharpness",              miscContent, miscGrid, miscRow++);
 
   layout->addWidget(miscGroupBox);
 

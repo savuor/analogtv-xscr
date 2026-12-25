@@ -246,6 +246,9 @@ AnalogTV::AnalogTV(uint64_t seed) :
 
   flutter_horiz_desync(),
   shrinkpulse_probability(),
+
+  line_sharpness(),
+
   rawRgbBuffer()
 {
   this->shrinkpulse = -1;
@@ -859,6 +862,8 @@ void AnalogTV::set_knobs(const Knobs& knobs)
     this->squeezebottom = (float)(knobs.squeezeBottom);
 
     this->flutter_horiz_desync = knobs.useFlutterHorizontalDesync;
+
+    this->line_sharpness = (float)(knobs.lineSharpness);
 }
 
 
@@ -1025,10 +1030,8 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   this->crtload[ANALOGTV_TOP-1] = (float)(baseload);
 
   this->vert_intensities.resize(this->useheight);
-  //TODO: make it a param
-  double line_sharpness = 1.0; // 0.1;
   double line_phase = (this->useheight / 2.0) * (1.0 - this->height_scale);
-  RationalPulse lines {line_height, line_sharpness, line_phase};
+  RationalPulse lines {line_height, this->line_sharpness, line_phase};
   for (int i = 0; i < this->useheight; i++)
   {
     // imitates old behavior of leveltable:
