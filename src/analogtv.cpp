@@ -230,7 +230,7 @@ AnalogTV::AnalogTV(uint64_t seed) :
 
   vert_intensities(),
 
-  puheight(),
+  height_scale(),
   rng(seed),
 
   tint_control(),
@@ -330,18 +330,6 @@ void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, double cb_phase_
       multiq2[3] = -multiq2[1];
     }
   }
-
-  //TODO: debug logs?
-  // if (lineno==100)
-  // {
-  //   printf("multiq = [%0.3f %0.3f %0.3f %0.3f] ",
-  //          this->multiq[60], this->multiq[61], this->multiq[62], this->multiq[63]);
-  //   printf("it->line_cb_phase = [%0.3f %0.3f %0.3f %0.3f]\n",
-  //          this->line_cb_phase[lineno][0], this->line_cb_phase[lineno][1],
-  //          this->line_cb_phase[lineno][2], this->line_cb_phase[lineno][3]);
-  //   printf("multiq2 = [%0.3f %0.3f %0.3f %0.3f]\n",
-  //          multiq2[0],multiq2[1],multiq2[2],multiq2[3]);
-  // }
 
   float delay[MAXDELAY] = {};
   int delayPtr = 0;
@@ -709,7 +697,7 @@ void AnalogTV::parallel_for_get_raw_rgb(const cv::Range& range, const std::vecto
     this->ntsc_to_yiq(rx_signal, this->line_cb_phase[lineno], signal_offset, (scanstart_i>>16)-10, (scanend_i>>16)+10, yiq);
 
     // 1024 scaling for gamma correction table
-    float pixbright = this->contrast_control * puramp(this->time_since_beginning, 1.0f, 0.0f, 1.0f) / (0.5f+0.5f*this->puheight) * 1024.0f/100.0f;
+    float pixbright = this->contrast_control * puramp(this->time_since_beginning, 1.0f, 0.0f, 1.0f) / (0.5f+0.5f*this->height_scale) * 1024.0f/100.0f;
     int pixmultinc = pixrate;
     int i = scanstart_i;
     int rrpIdx = scl;
@@ -948,9 +936,9 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
 
   outBuffer.setZero();
 
-  this->puheight = puramp(this->time_since_beginning, 2.0, 1.0, 1.3f) * this->height_control * (1.125f - 0.125f * puramp(this->time_since_beginning, 2.0, 2.0, 1.1f));
+  this->height_scale = puramp(this->time_since_beginning, 2.0, 1.0, 1.3f) * this->height_control * (1.125f - 0.125f * puramp(this->time_since_beginning, 2.0, 2.0, 1.1f));
 
-  double line_height = this->puheight * (double)this->useheight/(double)ANALOGTV_VISLINES;
+  double line_height = this->height_scale * (double)this->useheight/(double)ANALOGTV_VISLINES;
   if (line_height <= 0.0)
   {
     return;
@@ -964,8 +952,8 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
     the y-dimension is > 2400, note ANALOGTV_MAX_LINEHEIGHT.
   */
 
-  int overall_top = (int)(this->useheight*(1-this->puheight)/2);
-  int overall_bot = (int)(this->useheight*(1+this->puheight)/2);
+  int overall_top = (int)(this->useheight*(1-this->height_scale)/2);
+  int overall_bot = (int)(this->useheight*(1+this->height_scale)/2);
 
   overall_top = std::max(overall_top, 0);
   overall_bot = std::min(overall_bot, this->useheight);
@@ -1039,7 +1027,7 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   this->vert_intensities.resize(this->useheight);
   //TODO: make it a param
   double line_sharpness = 1.0; // 0.1;
-  double line_phase = (this->useheight / 2.0) * (1.0 - this->puheight);
+  double line_phase = (this->useheight / 2.0) * (1.0 - this->height_scale);
   RationalPulse lines {line_height, line_sharpness, line_phase};
   for (int i = 0; i < this->useheight; i++)
   {
@@ -1155,7 +1143,7 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   {
     for (int y = overall_top + r.start; y < overall_top + r.end; y++)
     {
-      double line_position = (y - (this->useheight / 2.0) * (1.0 - this->puheight)) / line_height;
+      double line_position = (y - (this->useheight / 2.0) * (1.0 - this->height_scale)) / line_height;
       if (line_position < 0.0 || line_position >= ANALOGTV_VISLINES)
         continue;
 

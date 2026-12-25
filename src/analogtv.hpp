@@ -237,8 +237,7 @@ private:
 
   std::vector<float> vert_intensities;
 
-  //TODO: rename to height_scale
-  float puheight;
+  float height_scale;
 
   cv::RNG rng;
 
