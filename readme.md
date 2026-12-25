@@ -39,6 +39,12 @@ _Note: these videos were built using ffmpeg like this:_
   - `-Dnlohmann_json_DIR=<path_to_nlohmann_json_installation>/share/cmake/nlohmann_json/`
 * Build it
 
+### Interpolation test
+Run `inter-test` to view the input, box-filtered output and linear-filtered output,
+stacked in that order in one window.
+Press any key for the next case, or Esc/Q to quit. Run `inter-test --check`
+or `ctest --output-on-failure` to check the cases without opening windows.
+
 ### How to run
 * Find several videos, images or cameras as signal sources
 * Prepare JSON with settings and run GUI tool:

@@ -87,6 +87,14 @@ add_executable(analogtv-gui
 
 target_link_libraries(analogtv-gui PRIVATE analogtv_core ${QT_LIBRARIES})
 
+add_executable(inter-test "./src/inter_test.cpp")
+target_link_libraries(inter-test PRIVATE ${OpenCV_LIBS})
+
+include(CTest)
+if(BUILD_TESTING)
+    add_test(NAME interpolation COMMAND inter-test --check)
+endif()
+
 # TouchDesigner plugin: built only if the TouchDesigner SDK is found, otherwise skipped (e.g. on Linux)
 if(WIN32)
     set(_td_default_install_path "C:/Program Files/Derivative/TouchDesigner")
