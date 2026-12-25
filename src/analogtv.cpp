@@ -80,6 +80,10 @@ namespace atv
 /* #define DEBUG 1 */
 
 // power up ramp, from 0 to 1, exponentially saturating function for power-up behavior
+// powerUp: current power-up time
+// tc: time scale, the bigger the value, the slower the ramp
+// start: time at which power-up starts
+// over: overshoot factor
 constexpr float puramp(float powerUp, float tc, float start, float over)
 {
   float pt = powerUp - start;
@@ -199,7 +203,7 @@ void AnalogTV::configureSize(int _outWidth, int _outHeight)
     this->usewidth=wlim;
     this->useheight=hlim;
 
-    this->image = cv::Mat4b(this->useheight, this->usewidth);
+    this->rawRgbBuffer.create(ANALOGTV_VISLINES, wlim, CV_32FC3);
   }
 }
 
@@ -208,7 +212,6 @@ AnalogTV::AnalogTV(uint64_t seed) :
 
   usewidth(),
   useheight(),
-  image(),
   outWidth(),
   outHeight(),
 
@@ -242,19 +245,9 @@ AnalogTV::AnalogTV(uint64_t seed) :
   time_since_beginning(),
 
   flutter_horiz_desync(),
-  shrinkpulse_probability()
+  shrinkpulse_probability(),
+  rawRgbBuffer()
 {
-  // float crtload[ANALOGTV_V];
-
-  // int line_hsync[ANALOGTV_V];
-  // double cb_phase[4];
-  // double line_cb_phase[ANALOGTV_V][4];
-
-  // struct {
-  //   int index;
-  //   double value;
-  // } leveltable[ANALOGTV_MAX_LINEHEIGHT+1][ANALOGTV_MAX_LINEHEIGHT+1];
-
   this->shrinkpulse = -1;
 
   for (int i = 0; i < ANALOGTV_CV_MAX; i++)
@@ -670,25 +663,17 @@ void Receiver::add_signal(const AnalogReception& rec, unsigned start, unsigned e
 
 // AnalogTV::blast_imagerow was removed
 
-void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector<float>& rx_signal)
+void AnalogTV::parallel_for_get_raw_rgb(const cv::Range& range, const std::vector<float>& rx_signal)
 {
-  std::vector<cv::Vec3f> raw_rgb(this->usewidth);
-
   // from ANALOGTV_TOP to ANALOGTV_BOT
   for (int lineno = range.start; lineno < range.end; lineno++)
   {
     int slineno = lineno - ANALOGTV_TOP;
-    int ytop = (int)(((lineno - ANALOGTV_TOP  ) * this->useheight / ANALOGTV_VISLINES - this->useheight/2) * this->puheight) + this->useheight/2;
-    int ybot = (int)(((lineno - ANALOGTV_TOP+1) * this->useheight / ANALOGTV_VISLINES - this->useheight/2) * this->puheight) + this->useheight/2;
+
+    cv::Vec3f* raw_rgb = this->rawRgbBuffer.ptr<cv::Vec3f>(slineno);
 
     unsigned signal_offset = ((lineno + this->cur_vsync+ANALOGTV_V) % ANALOGTV_V) * ANALOGTV_H +
                              this->line_hsync[lineno];
-
-    if (ytop == ybot || ybot < 0 || ytop > this->useheight)
-      continue;
-
-    ytop = std::max(0, ytop);
-    ybot = std::min(ybot, std::min(this->useheight, ytop + ANALOGTV_MAX_LINEHEIGHT));
 
     float bloomthisrow = std::clamp(-10.0f * this->crtload[lineno], -10.f, 2.0f);
 
@@ -779,27 +764,6 @@ void AnalogTV::parallel_for_draw_lines(const cv::Range& range, const std::vector
     {
       raw_rgb[rrpIdx] = {};
       rrpIdx++;
-    }
-
-    for (int y = ytop; y < ybot; y++)
-    {
-      cv::Vec4b *rowdata = this->image[y];
-      double vert_intensity = this->vert_intensities[y];
-
-      for (size_t j = 0;  j < raw_rgb.size(); j++)
-      {
-        cv::Vec3f val = raw_rgb[j];
-
-        cv::Vec4i rgb;
-        for (int k = 0; k < 3; k++)
-        {
-          rgb[k] = this->gamma_correction_table[std::clamp(int(val[k] * vert_intensity), 0, ANALOGTV_CV_MAX-1)];
-        }
-
-        cv::Vec4b v((unsigned char) rgb[2], (unsigned char) rgb[1], (unsigned char) rgb[0], 0);
-
-        rowdata[j] = v;
-      }
     }
   }
 }
@@ -914,8 +878,8 @@ class RationalPulse
 {
 public:
     // T > 0 is the period, c >= 0 controls the dip width
-    RationalPulse(double T, double c)
-        : T_(T), c_(c),
+    RationalPulse(double T, double c, double phase)
+        : T_(T), c_(c), phase_(phase),
           r_(std::hypot(1.0, c)),
           sum_(r_ + c),
           m_(1.0 / sum_),
@@ -924,7 +888,7 @@ public:
 
     double operator()(double t) const
     {
-        const double s = std::sin(kPi * std::remainder(t, T_) / T_);
+        const double s = std::sin(M_PI * std::remainder(t - phase_, T_) / T_);
         const double s2 = s * s;
         const double den = c_ * c_ + s2;
         return den > 0.0 ? r_ * r_ * s2 / den : 0.0;
@@ -932,34 +896,114 @@ public:
 
     double integral(double t0, double t1) const
     {
-        return mean_ * (t1 - t0) - (periodic(t1) - periodic(t0));
+        return mean_ * (t1 - t0) - (periodic(t1 - phase_) - periodic(t0 - phase_));
     }
 
 private:
-    static constexpr double kPi = 3.14159265358979323846;
-
     double periodic(double t) const
     {
-        const double phi = 2.0 * kPi * std::remainder(t, T_) / T_;
+        const double phi = 2.0 * M_PI * std::remainder(t, T_) / T_;
         const double angle = std::atan2(m_ * std::sin(phi),
                                         sum_ - m_ * std::cos(phi));
-        return T_ / kPi * c_ * r_ * angle;
+        return T_ / M_PI * c_ * r_ * angle;
     }
 
-    double T_, c_, r_, sum_, m_, mean_;
+    double T_, c_, phase_, r_, sum_, m_, mean_;
 };
+
+
+static std::array<float, 8> lanczos4Weights(double position)
+{
+  const double fraction = position - std::floor(position);
+  std::array<float, 8> weights;
+  double sum = 0.0;
+  for (int i = 0; i < 8; ++i)
+  {
+    const double distance = fraction + 3.0 - i;
+    double weight = 0.0;
+    if (std::abs(distance) < 1e-12)
+    {
+      weight = 1.0;
+    }
+    else if (std::abs(distance) < 4.0)
+    {
+      weight = std::sin(M_PI * distance) *
+               std::sin(M_PI * distance / 4.0) /
+               (M_PI * M_PI * distance * distance / 4.0);
+    }
+    weights[i] = static_cast<float>(weight);
+    sum += weight;
+  }
+  for (float& weight : weights)
+  {
+    weight = static_cast<float>(weight / sum);
+  }
+  return weights;
+}
 
 
 void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal_level, cv::Mat4b outBuffer)
 {
-  /*  int bigloadchange,drawcount;*/
+  auto start_time = std::chrono::high_resolution_clock::now();
 
-  /* AnalogTV isn't very interesting if there isn't enough RAM. */
-  if (this->image.empty())
-    throw std::runtime_error("Image is not initialized somehow");
-
-  this->image.setZero();
   outBuffer.setZero();
+
+  this->puheight = puramp(this->time_since_beginning, 2.0, 1.0, 1.3f) * this->height_control * (1.125f - 0.125f * puramp(this->time_since_beginning, 2.0, 2.0, 1.1f));
+
+  double line_height = this->puheight * (double)this->useheight/(double)ANALOGTV_VISLINES;
+  if (line_height <= 0.0)
+  {
+    return;
+  }
+
+  cv::Mat4b image;
+
+  /*
+    Subtle change: overall_bot was the bottom of the last scan line. Now it's
+    the top of the next-after-the-last scan line. This is the same until
+    the y-dimension is > 2400, note ANALOGTV_MAX_LINEHEIGHT.
+  */
+
+  int overall_top = (int)(this->useheight*(1-this->puheight)/2);
+  int overall_bot = (int)(this->useheight*(1+this->puheight)/2);
+
+  overall_top = std::max(overall_top, 0);
+  overall_bot = std::min(overall_bot, this->useheight);
+
+  // Select the visible part of the output buffer.
+  if (overall_bot > overall_top)
+  {
+    int screen_xo = ( this->outWidth  - this->usewidth  )/2;
+    int screen_yo = ( this->outHeight - this->useheight )/2;
+
+    int w = this->usewidth;
+    if (screen_xo < 0)
+    {
+      w += screen_xo;
+      screen_xo = 0;
+    }
+    w = std::min(w, std::min(this->outWidth - screen_xo, this->usewidth));
+
+    int h = overall_bot - overall_top;
+    screen_yo += overall_top;
+    if (screen_yo < 0)
+    {
+      h += screen_yo;
+      overall_top -= screen_yo;
+      screen_yo = 0;
+    }
+    h = std::min(h, std::min(this->outHeight - screen_yo, this->useheight - overall_top));
+    if (w <= 0 || h <= 0)
+      return;
+
+    image = outBuffer(cv::Rect(screen_xo, screen_yo, w, h));
+  }
+  else
+  {
+    return;
+  }
+
+  auto create_image_time = std::chrono::high_resolution_clock::now();
 
   if (this->flutter_horiz_desync)
   {
@@ -983,19 +1027,20 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
 
   this->sync(rx_signal);
 
+  auto sync_time = std::chrono::high_resolution_clock::now();
+
   double baseload = 0.5;
   /* if (this->hashnoise_on) baseload=0.5; */
 
   /*bigloadchange=1;
     drawcount=0;*/
   this->crtload[ANALOGTV_TOP-1] = (float)(baseload);
-  this->puheight = puramp(this->time_since_beginning, 2.0, 1.0, 1.3f) * this->height_control * (1.125f - 0.125f * puramp(this->time_since_beginning, 2.0, 2.0, 1.1f));
-
-  double line_height = this->puheight * (double)this->useheight/(double)ANALOGTV_VISLINES;
 
   this->vert_intensities.resize(this->useheight);
+  //TODO: make it a param
   double line_sharpness = 1.0; // 0.1;
-  RationalPulse lines {line_height, line_sharpness};
+  double line_phase = (this->useheight / 2.0) * (1.0 - this->puheight);
+  RationalPulse lines {line_height, line_sharpness, line_phase};
   for (int i = 0; i < this->useheight; i++)
   {
     // imitates old behavior of leveltable:
@@ -1004,6 +1049,8 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
     double integral = lines.integral(i, (i + 1));
     this->vert_intensities[i] = (float)(((40.0 - 7.5) + 32.0 * integral * puramp(this->time_since_beginning, 3.0, 6.0, 1.0)) / 256.0);
   }
+
+  auto vert_intensities_time = std::chrono::high_resolution_clock::now();
 
   /* calculate tint once per frame */
   /* Christopher Mosher argues that this should use 33 degress instead of
@@ -1014,17 +1061,21 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   this->tint_i = (float)(-cos((103 + this->tint_control)*M_PI/180));
   this->tint_q = (float)( sin((103 + this->tint_control)*M_PI/180));
 
-  for (int lineno = ANALOGTV_TOP; lineno < ANALOGTV_BOT; lineno++)
+  //TODO: make it an external param
+  const bool useLanczos4 = true;
+  int half_line = ANALOGTV_TOP + ANALOGTV_VISLINES / 2;
+  int first_line = half_line - (line_height > 0 ? ((std::floor(this->useheight / 2) + 1) / line_height + 1) : 0);
+  int last_line  = half_line + (line_height > 0 ? (std::ceil((std::ceil(this->useheight / 2) + 1) / line_height)) : 0);
+  first_line = std::max(first_line, (int)ANALOGTV_TOP);
+  last_line = std::min(last_line, (int)ANALOGTV_BOT);
+  if (useLanczos4)
   {
-    int ytop = (int)(((lineno - ANALOGTV_TOP  ) * this->useheight / ANALOGTV_VISLINES - this->useheight/2) * this->puheight) + this->useheight/2;
-    int ybot = (int)(((lineno - ANALOGTV_TOP+1) * this->useheight / ANALOGTV_VISLINES - this->useheight/2) * this->puheight) + this->useheight/2;
+    first_line = std::max(first_line - 4, (int)ANALOGTV_TOP);
+    last_line = std::min(last_line + 4, (int)ANALOGTV_BOT);
+  }
 
-    unsigned signal_offset = ((lineno + this->cur_vsync+ANALOGTV_V) % ANALOGTV_V) * ANALOGTV_H +
-                             this->line_hsync[lineno];
-
-    if (ytop == ybot || ybot < 0 || ytop > this->useheight)
-     continue;
-
+  for (int lineno = first_line; lineno < last_line; lineno++)
+  {
     if (lineno == this->shrinkpulse)
     {
       baseload += 0.4;
@@ -1064,73 +1115,120 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
       (squishright_i) and (squishdiv).
     */
 
+    unsigned signal_offset = ((lineno + this->cur_vsync+ANALOGTV_V) % ANALOGTV_V) * ANALOGTV_H +
+                             this->line_hsync[lineno];
+    
+    /* This used to be an int, I suspect by mistake. - Dave */
+    float totsignal = 0;
+    for (uint32_t i = signal_offset; i < (signal_offset + ANALOGTV_PIC_LEN); i++)
     {
-      /* This used to be an int, I suspect by mistake. - Dave */
-      float totsignal = 0;
-      for (uint32_t i = signal_offset; i < (signal_offset + ANALOGTV_PIC_LEN); i++)
-      {
-        totsignal += rx_signal[i];
-      }
-      totsignal *= this->agclevel;
-
-      const int squeeze_bottom_line = (int)(ANALOGTV_VISLINES * 0.92);
-      int slineno = lineno - ANALOGTV_TOP;
-      float squeeze = slineno > squeeze_bottom_line ? (slineno - squeeze_bottom_line)*(lineno - squeeze_bottom_line)*0.001f * this->squeezebottom
-                        : 0.0f;
-
-      float ncl = 0.95f * this->crtload[lineno-1] +
-                  0.05f*((float)(baseload) +
-                        (totsignal-30000)/100000.0f +
-                        squeeze);
-      /*diff = ncl - this->crtload[lineno];*/
-      /*bigloadchange = (diff>0.01 || diff<-0.01);*/
-      this->crtload[lineno]=ncl;
+      totsignal += rx_signal[i];
     }
+    totsignal *= this->agclevel;
+
+    const int squeeze_bottom_line = (int)(ANALOGTV_VISLINES * 0.92);
+    int slineno = lineno - ANALOGTV_TOP;
+    float squeeze = slineno > squeeze_bottom_line ? (slineno - squeeze_bottom_line)*(lineno - squeeze_bottom_line)*0.001f * this->squeezebottom
+                      : 0.0f;
+
+    float ncl = 0.95f * this->crtload[lineno-1] +
+                0.05f*((float)(baseload) + (totsignal-30000)/100000.0f + squeeze);
+    /*diff = ncl - this->crtload[lineno];*/
+    /*bigloadchange = (diff>0.01 || diff<-0.01);*/
+    this->crtload[lineno]=ncl;
   }
 
-  cv::parallel_for_(cv::Range(ANALOGTV_TOP, ANALOGTV_BOT), [this, &rx_signal](const cv::Range& r)
+  auto crt_load_time = std::chrono::high_resolution_clock::now();
+  
+  this->rawRgbBuffer.setTo(cv::Scalar::all(0));
+
+  cv::parallel_for_(cv::Range(first_line, last_line), [this, &rx_signal](const cv::Range& r)
   {
-    this->parallel_for_draw_lines(r, rx_signal);
+    this->parallel_for_get_raw_rgb(r, rx_signal);
   });
 
-  /*
-    Subtle change: overall_bot was the bottom of the last scan line. Now it's
-    the top of the next-after-the-last scan line. This is the same until
-    the y-dimension is > 2400, note ANALOGTV_MAX_LINEHEIGHT.
-  */
+  auto get_raw_rgb_time = std::chrono::high_resolution_clock::now();
 
-  int overall_top = (int)(this->useheight*(1-this->puheight)/2);
-  int overall_bot = (int)(this->useheight*(1+this->puheight)/2);
-
-  overall_top = std::max(overall_top, 0);
-  overall_bot = std::min(overall_bot, this->useheight);
-
-  // Copy image to output buffer with cropping and centering
-  if (overall_bot > overall_top)
+  auto parallel_for_rays_to_crt = [this, overall_top, first_line, last_line,
+                                   &image, line_height, line_phase, useLanczos4]
+                                  (const cv::Range& r)
   {
-    int screen_xo = ( this->outWidth  - this->usewidth  )/2;
-    int screen_yo = ( this->outHeight - this->useheight )/2;
-
-    unsigned w = this->usewidth;
-    if (screen_xo < 0)
+    for (int y = overall_top + r.start; y < overall_top + r.end; y++)
     {
-      w += screen_xo;
-      screen_xo = 0;
-    }
-    w = std::min((int)w, std::min(this->outWidth - screen_xo, this->image.cols));
+      double line_position = (y - (this->useheight / 2.0) * (1.0 - this->puheight)) / line_height;
+      if (line_position < 0.0 || line_position >= ANALOGTV_VISLINES)
+        continue;
 
-    unsigned h = overall_bot - overall_top;
-    screen_yo += overall_top;
-    if (screen_yo < 0)
-    {
-      h += screen_yo;
-      overall_top -= screen_yo;
-      screen_yo = 0;
-    }
-    h = std::min((int)h, std::min(this->outHeight - screen_yo, this->image.rows - overall_top));
+      int lineno = ANALOGTV_TOP + static_cast<int>(line_position);
+      if (lineno < first_line || lineno >= last_line)
+        continue;
 
-    this->image(cv::Rect(0, overall_top, w, h)).copyTo(outBuffer(cv::Rect(screen_xo, screen_yo, w, h)));
-  }
+      const cv::Vec3f *raw_rgb = this->rawRgbBuffer.ptr<cv::Vec3f>(lineno - ANALOGTV_TOP);
+      cv::Vec4b *rowdata = image[y - overall_top];
+      double vert_intensity = this->vert_intensities[y];
+      std::array<float, 8> weights {};
+      std::array<const cv::Vec3f*, 8> source_rows {};
+      if (useLanczos4)
+      {
+        double source_y = std::clamp((y + 0.5 - line_phase) / line_height - 0.5,
+                                    double(first_line - ANALOGTV_TOP - 4),
+                                    double(last_line - ANALOGTV_TOP + 3));
+        int first_source = static_cast<int>(std::floor(source_y)) - 3;
+        weights = lanczos4Weights(source_y);
+        for (int i = 0; i < 8; ++i)
+        {
+          int source_row = std::clamp(first_source + i, first_line - ANALOGTV_TOP, last_line - ANALOGTV_TOP - 1);
+          source_rows[i] = this->rawRgbBuffer.ptr<cv::Vec3f>(source_row);
+        }
+      }
+
+      for (int j = 0; j < image.cols; j++)
+      {
+        cv::Vec3f val;
+        if (useLanczos4)
+        {
+          val = cv::Vec3f(0, 0, 0);
+          for (int i = 0; i < 8; ++i)
+          {
+            val += source_rows[i][j] * weights[i];
+          }
+        }
+        else
+        {
+          val = raw_rgb[j];
+        }
+
+        cv::Vec4i rgb;
+        for (int k = 0; k < 3; k++)
+        {
+          rgb[k] = this->gamma_correction_table[std::clamp(int(val[k] * vert_intensity), 0, ANALOGTV_CV_MAX-1)];
+        }
+
+        cv::Vec4b v((unsigned char) rgb[2], (unsigned char) rgb[1], (unsigned char) rgb[0], 255);
+
+        rowdata[j] = v;
+      }
+    }
+  };
+
+  cv::parallel_for_(cv::Range(0, image.rows), parallel_for_rays_to_crt);
+
+  auto draw_signal_time = std::chrono::high_resolution_clock::now();
+
+  auto milliseconds = [](auto duration)
+  {
+    return std::chrono::duration<double, std::milli>(duration).count();
+  };
+
+  atv::Log::write(3, cv::format(
+    "draw_signal (ms): image=%.3f sync=%.3f vertical=%.3f crt_load=%.3f raw_rgb=%.3f render=%.3f total=%.3f",
+    milliseconds(create_image_time - start_time),
+    milliseconds(sync_time - create_image_time),
+    milliseconds(vert_intensities_time - sync_time),
+    milliseconds(crt_load_time - vert_intensities_time),
+    milliseconds(get_raw_rgb_time - crt_load_time),
+    milliseconds(draw_signal_time - get_raw_rgb_time),
+    milliseconds(draw_signal_time - start_time)));
 }
 
 

@@ -218,7 +218,7 @@ private:
   float agclevel;
 
   int usewidth, useheight;
-  cv::Mat4b image; /* usewidth * useheight */
+
   int outWidth, outHeight;
 
   int shrinkpulse;
@@ -237,6 +237,7 @@ private:
 
   std::vector<float> vert_intensities;
 
+  //TODO: rename to height_scale
   float puheight;
 
   cv::RNG rng;
@@ -246,7 +247,7 @@ private:
   float height_control, width_control, squish_control;
   float horiz_desync;
   float squeezebottom;
-  //TODO: rename it to time since beginning, and probably it is not it ms actually
+
   float time_since_beginning;
 
   /* For fast display, set fakeit_top, fakeit_bot to
@@ -280,6 +281,8 @@ private:
 
   float shrinkpulse_probability;
 
+  cv::Mat rawRgbBuffer;
+
 public:
 
   AnalogTV(uint64_t seed = 0);
@@ -299,7 +302,7 @@ private:
                     std::vector<analogtv_yiq_s>& it_yiq) const;
   void  sync(const std::vector<float>& rx_signal);
 
-  void  parallel_for_draw_lines(const cv::Range& r, const std::vector<float>& rx_signal);
+  void parallel_for_get_raw_rgb(const cv::Range& range, const std::vector<float>& rx_signal);
 };
 
 
