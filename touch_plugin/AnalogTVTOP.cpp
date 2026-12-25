@@ -222,9 +222,10 @@ AnalogTVTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 	knobs.width = inputs->getParDouble("Tvwidth");
 	knobs.squish = inputs->getParDouble("Squish");
 	knobs.shrinkpulseProbability = inputs->getParDouble("Shrinkprob");
+	knobs.useFlutterHorizontalDesync = inputs->getParInt("Flutter") != 0;
+	//TODO: if flutter is on then horizontal desync is updated every frame, need to mention that in some docs
 	knobs.horizontalDesync = inputs->getParDouble("Hdesync");
 	knobs.squeezeBottom = inputs->getParDouble("Squeezebottom");
-	knobs.useFlutterHorizontalDesync = inputs->getParInt("Flutter") != 0;
 	knobs.channelChangeCycles = inputs->getParInt("Chcycles");
 	myTV->setKnobs(knobs);
 
@@ -299,15 +300,6 @@ AnalogTVTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 	OP_SmartRef<TOP_Buffer> buf = myContext->createOutputBuffer(bufferSize, TOP_BufferFlags::None, nullptr);
 	cv::Mat4b dst(height, width, (cv::Vec4b*)buf->data);
 	frame.copyTo(dst);
-	// The engine leaves alpha at 0; TD would composite the picture as semi-transparent
-	for (int y = 0; y < dst.rows; ++y)
-	{
-		cv::Vec4b* row = dst[y];
-		for (int x = 0; x < dst.cols; ++x)
-		{
-			row[x][3] = 255;
-		}
-	}
 
 	TOP_UploadInfo uploadInfo;
 	uploadInfo.textureDesc.width = width;
@@ -323,6 +315,8 @@ AnalogTVTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 void
 AnalogTVTOP::setupParameters(OP_ParameterManager* manager, void* /* reserved1 */)
 {
+	//TODO: min, max and default values are given in knobs properties, can be obtained from there instead of hardcoding here
+
 	// Common settings of the analog TV
 	const char* page = "TV";
 	// Color settings
