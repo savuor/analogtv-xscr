@@ -373,6 +373,7 @@ ControlWindow::ControlWindow(atv::Knobs& knobs, atv::ChanSetting& channel,
   addKnobControl("shrinkpulseProbability",     miscContent, miscGrid, miscRow++);
   addKnobControl("channelChangeCycles",        miscContent, miscGrid, miscRow++);
   addKnobControl("lineSharpness",              miscContent, miscGrid, miscRow++);
+  addKnobControl("useLanczos4",              miscContent, miscGrid, miscRow++);
 
   layout->addWidget(miscGroupBox);
 

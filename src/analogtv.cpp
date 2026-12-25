@@ -248,6 +248,7 @@ AnalogTV::AnalogTV(uint64_t seed) :
   shrinkpulse_probability(),
 
   line_sharpness(),
+  useLanczos4(),
 
   rawRgbBuffer()
 {
@@ -864,6 +865,7 @@ void AnalogTV::set_knobs(const Knobs& knobs)
     this->flutter_horiz_desync = knobs.useFlutterHorizontalDesync;
 
     this->line_sharpness = (float)(knobs.lineSharpness);
+    this->useLanczos4 = knobs.useLanczos4;
 }
 
 
@@ -1053,13 +1055,12 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   this->tint_q = (float)( sin((103 + this->tint_control)*M_PI/180));
 
   //TODO: make it an external param
-  const bool useLanczos4 = true;
   int half_line = ANALOGTV_TOP + ANALOGTV_VISLINES / 2;
   int first_line = half_line - (line_height > 0 ? ((std::floor(this->useheight / 2) + 1) / line_height + 1) : 0);
   int last_line  = half_line + (line_height > 0 ? (std::ceil((std::ceil(this->useheight / 2) + 1) / line_height)) : 0);
   first_line = std::max(first_line, (int)ANALOGTV_TOP);
   last_line = std::min(last_line, (int)ANALOGTV_BOT);
-  if (useLanczos4)
+  if (this->useLanczos4)
   {
     first_line = std::max(first_line - 4, (int)ANALOGTV_TOP);
     last_line = std::min(last_line + 4, (int)ANALOGTV_BOT);
@@ -1141,7 +1142,7 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   auto get_raw_rgb_time = std::chrono::high_resolution_clock::now();
 
   auto parallel_for_rays_to_crt = [this, overall_top, first_line, last_line,
-                                   &image, line_height, line_phase, useLanczos4]
+                                   &image, line_height, line_phase]
                                   (const cv::Range& r)
   {
     for (int y = overall_top + r.start; y < overall_top + r.end; y++)
@@ -1159,7 +1160,7 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
       double vert_intensity = this->vert_intensities[y];
       std::array<float, 8> weights {};
       std::array<const cv::Vec3f*, 8> source_rows {};
-      if (useLanczos4)
+      if (this->useLanczos4)
       {
         double source_y = std::clamp((y + 0.5 - line_phase) / line_height - 0.5,
                                     double(first_line - ANALOGTV_TOP - 4),
@@ -1176,7 +1177,7 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
       for (int j = 0; j < image.cols; j++)
       {
         cv::Vec3f val;
-        if (useLanczos4)
+        if (this->useLanczos4)
         {
           val = cv::Vec3f(0, 0, 0);
           for (int i = 0; i < 8; ++i)

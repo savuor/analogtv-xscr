@@ -113,6 +113,7 @@ struct Knobs
   int channelChangeCycles; // default 200000, number of cycles to change channel
 
   double lineSharpness; // default 1.0
+  bool useLanczos4;     // default true
 
   const Properties properties;
 
@@ -124,6 +125,7 @@ struct Knobs
       useFlutterHorizontalDesync(false),
       channelChangeCycles(200000),
       lineSharpness(1.0),
+      useLanczos4(true),
       properties({
         //            data type         GUI control type    min         max     default  description                     pointer
         {"timeSinceStart",
@@ -153,7 +155,9 @@ struct Knobs
         {"channelChangeCycles",
           {PropertyType::Int,    ControlType::IntSpin,      0.0, 1000'000.0, 200'000.0, "Channel change cycles",         &channelChangeCycles}},
         {"lineSharpness",
-          {PropertyType::Double, ControlType::DoubleSpin,   0.1,        2.0,       1.0, "Line sharpness",                &lineSharpness}}
+          {PropertyType::Double, ControlType::DoubleSpin,   0.1,        2.0,       1.0, "Line sharpness",                &lineSharpness}},
+        {"useLanczos4",
+          {PropertyType::Bool,   ControlType::CheckBox,     0.0,        1.0,       1.0, "Use Lanczos4",                  &useLanczos4}}
       })
   { }
 
@@ -181,6 +185,7 @@ struct Knobs
       useFlutterHorizontalDesync = other.useFlutterHorizontalDesync;
       channelChangeCycles = other.channelChangeCycles;
       lineSharpness = other.lineSharpness;
+      useLanczos4 = other.useLanczos4;
     }
     return *this;
   }
@@ -287,6 +292,7 @@ private:
   float shrinkpulse_probability;
 
   float line_sharpness;
+  bool useLanczos4;
 
   cv::Mat rawRgbBuffer;
 

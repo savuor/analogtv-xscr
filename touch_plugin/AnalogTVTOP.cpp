@@ -228,6 +228,7 @@ AnalogTVTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 	knobs.squeezeBottom = inputs->getParDouble("Squeezebottom");
 	knobs.channelChangeCycles = inputs->getParInt("Chcycles");
 	knobs.lineSharpness = inputs->getParDouble("Linesharpness");
+	knobs.useLanczos4 = inputs->getParInt("Uselanczos4") != 0;
 	myTV->setKnobs(knobs);
 
 	// Only the displayed channel is updated, as in the GUI
@@ -336,6 +337,7 @@ AnalogTVTOP::setupParameters(OP_ParameterManager* manager, void* /* reserved1 */
 	addFloatParam(manager, "Hdesync", "Horizontal desync", page, 0.0, -5.0, 5.0);
 	addIntParam(manager, "Chcycles", "Channel change cycles", page, 200000, 0, 1000000);
 	addFloatParam(manager, "Linesharpness", "Line sharpness", page, 1.0, 0.1, 2.0);
+	addToggleParam(manager, "Uselanczos4", "Use Lanczos4", page, true);
 
 	// Pulses: switch channel (one-frame event) and restart the turn-on effect
 	OP_NumericParameter switchPulse;
