@@ -4,9 +4,6 @@
 #include "source_types.hpp"
 #include "video_source.hpp"
 
-//DEBUG
-#include <opencv2/highgui.hpp>
-
 namespace atv
 {
 

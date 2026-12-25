@@ -122,12 +122,10 @@ cv::Mat loadImage(const std::string& fname)
   }
   else if (img.channels() == 3)
   {
-    //TODO: BGR to RGB?
     cv::cvtColor(img, cvt4, cv::COLOR_BGR2BGRA);
   }
   else if (img.channels() == 4)
   {
-    //TODO: BGR to RGB?
     cvt4 = img;
     Log::write(2, "4-channel image loaded, need BGRA to RGBA conversion?");
   }

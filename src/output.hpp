@@ -10,12 +10,12 @@ struct Output
 {
   Output() { }
 
-  //TODO: send desired FPS
  /**
  * @brief Currently supported are: ":highgui", ":qt", and video files
  * 
  * @param s Filename or output name
  * @param imgSize Image size to write
+ * @param fps Frames per second for the output (makes sense for video files)
  * @return Output object
  */
   static std::shared_ptr<Output> create(const atv::ParametricString& s, cv::Size imgSize, double fps = 30.0);
