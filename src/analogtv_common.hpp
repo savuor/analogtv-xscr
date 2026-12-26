@@ -37,7 +37,7 @@ enum {
      frequency. Handily equal to the Apple II's dot clock.
      You could also make a case for using 3x the colorburst freq,
      but 4x isn't hard to deal with. */
-  ANALOGTV_H=912*ANALOGTV_SCALE,
+  ANALOGTV_H=228*4*ANALOGTV_SCALE,
 
   /* Each line is 63500 nS long. The sync pulse is 4700 nS long, etc.
      Define sync, back porch, colorburst, picture, and front porch
@@ -76,7 +76,7 @@ enum {
 
   /* MAX_LINEHEIGHT corresponds to 2400 vertical pixels, beyond which
      it interpolates extra black lines. */
-  ANALOGTV_MAX_LINEHEIGHT=12
+  // ANALOGTV_MAX_LINEHEIGHT=12
 };
 
 // The horizontal signal stretch factor, used to scale from pixels to signal resolution

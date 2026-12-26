@@ -202,7 +202,6 @@ void AnalogTV::configureSize(int _outWidth, int _outHeight)
   {
     this->usewidth=wlim;
     this->useheight=hlim;
-
     this->rawRgbBuffer.create(ANALOGTV_VISLINES, wlim, CV_32FC3);
   }
 }
@@ -667,8 +666,10 @@ void AnalogTV::parallel_for_get_raw_rgb(const cv::Range& range, const std::vecto
     unsigned signal_offset = ((lineno + this->cur_vsync+ANALOGTV_V) % ANALOGTV_V) * ANALOGTV_H +
                              this->line_hsync[lineno];
 
+    //TODO: make this coeff an external param
     float bloomthisrow = std::clamp(-10.0f * this->crtload[lineno], -10.f, 2.0f);
 
+    //TODO: make this an external param
     const int desync_shift = 16;
     float shiftthisrow = (slineno < desync_shift) ? this->horiz_desync * (expf(-0.17f * slineno) * (0.7f + cosf(slineno*0.6f))) : 0.f;
 
@@ -686,21 +687,16 @@ void AnalogTV::parallel_for_get_raw_rgb(const cv::Range& range, const std::vecto
     int scanstart_i = (int)((middle-viswidth*0.5f)*65536.0f);
     int scanend_i = (ANALOGTV_PIC_LEN-1)*65536;
     int squishright_i = (int)((middle+viswidth*(0.25f + 0.25f * puramp(this->time_since_beginning, 2.0f, 0.0f, 1.1f) - this->squish_control)) *65536.0f);
+    //TODO: make this param (1/15) external
     int squishdiv = this->usewidth/15;
 
     assert(scanstart_i>=0);
-
-    // printf("scan %d: %0.3f %0.3f %0.3f scl=%d scr=%d scw=%d\n",
-    //                 lineno,
-    //                 scanstart_i/65536.0f,
-    //                 squishright_i/65536.0f,
-    //                 scanend_i/65536.0f,
-    //                 scl,scr,scw);
 
     std::vector<analogtv_yiq_s> yiq(ANALOGTV_PIC_LEN + 10);
     this->ntsc_to_yiq(rx_signal, this->line_cb_phase[lineno], signal_offset, (scanstart_i>>16)-10, (scanend_i>>16)+10, yiq);
 
     // 1024 scaling for gamma correction table
+    // height_scale compensates ray density changes due to vertical scaling
     float pixbright = this->contrast_control * puramp(this->time_since_beginning, 1.0f, 0.0f, 1.0f) / (0.5f+0.5f*this->height_scale) * 1024.0f/100.0f;
     int pixmultinc = pixrate;
     int i = scanstart_i;
@@ -1032,6 +1028,7 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   this->crtload[ANALOGTV_TOP-1] = (float)(baseload);
 
   this->vert_intensities.resize(this->useheight);
+  // line_phase is tuned to match mask lines with raster lines
   double line_phase = (this->useheight / 2.0) * (1.0 - this->height_scale);
   RationalPulse lines {line_height, this->line_sharpness, line_phase};
   for (int i = 0; i < this->useheight; i++)
