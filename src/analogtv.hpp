@@ -114,6 +114,7 @@ struct Knobs
 
   double lineSharpness; // default 1.0
   bool useLanczos4;     // default true
+  bool useRampForMaskIntensity; // default true
 
   const Properties properties;
 
@@ -126,6 +127,7 @@ struct Knobs
       channelChangeCycles(200000),
       lineSharpness(1.0),
       useLanczos4(true),
+      useRampForMaskIntensity(true),
       properties({
         //            data type         GUI control type    min         max     default  description                     pointer
         {"timeSinceStart",
@@ -157,7 +159,9 @@ struct Knobs
         {"lineSharpness",
           {PropertyType::Double, ControlType::DoubleSpin,   0.1,        2.0,       1.0, "Line sharpness",                &lineSharpness}},
         {"useLanczos4",
-          {PropertyType::Bool,   ControlType::CheckBox,     0.0,        1.0,       1.0, "Use Lanczos4",                  &useLanczos4}}
+          {PropertyType::Bool,   ControlType::CheckBox,     0.0,        1.0,       1.0, "Use Lanczos4",                  &useLanczos4}},
+        {"useRampForMaskIntensity",
+          {PropertyType::Bool,   ControlType::CheckBox,     0.0,        1.0,       1.0, "Use ramp for mask intensity",   &useRampForMaskIntensity}}
       })
   { }
 
@@ -186,6 +190,7 @@ struct Knobs
       channelChangeCycles = other.channelChangeCycles;
       lineSharpness = other.lineSharpness;
       useLanczos4 = other.useLanczos4;
+      useRampForMaskIntensity = other.useRampForMaskIntensity;
     }
     return *this;
   }
@@ -293,6 +298,7 @@ private:
 
   float line_sharpness;
   bool useLanczos4;
+  bool useRampForMaskIntensity;
 
   cv::Mat rawRgbBuffer;
 

@@ -248,6 +248,7 @@ AnalogTV::AnalogTV(uint64_t seed) :
 
   line_sharpness(),
   useLanczos4(),
+  useRampForMaskIntensity(),
 
   rawRgbBuffer()
 {
@@ -862,6 +863,7 @@ void AnalogTV::set_knobs(const Knobs& knobs)
 
     this->line_sharpness = (float)(knobs.lineSharpness);
     this->useLanczos4 = knobs.useLanczos4;
+    this->useRampForMaskIntensity = knobs.useRampForMaskIntensity;
 }
 
 
@@ -1030,6 +1032,7 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   this->vert_intensities.resize(this->useheight);
   // line_phase is tuned to match mask lines with raster lines
   double line_phase = (this->useheight / 2.0) * (1.0 - this->height_scale);
+  float maskIntensityRamp = this->useRampForMaskIntensity ? puramp(this->time_since_beginning, 3.0, 6.0, 1.0) : 1.0;
   RationalPulse lines {line_height, this->line_sharpness, line_phase};
   for (int i = 0; i < this->useheight; i++)
   {
@@ -1037,7 +1040,7 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
     // static const double levelfac[3] = {-7.5, 5.5, 24.5};
     // this->leveltable[height][i].value = (40.0 + levelfac[this->leveltable[height][i].index] * puramp(this->time_since_beginning, 3.0, 6.0, 1.0)) / 256.0;
     double integral = lines.integral(i, (i + 1));
-    this->vert_intensities[i] = (float)(((40.0 - 7.5) + 32.0 * integral * puramp(this->time_since_beginning, 3.0, 6.0, 1.0)) / 256.0);
+    this->vert_intensities[i] = (float)(((40.0 - 7.5) + 32.0 * integral * maskIntensityRamp) / 256.0);
   }
 
   auto vert_intensities_time = std::chrono::high_resolution_clock::now();

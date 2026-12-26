@@ -372,10 +372,23 @@ ControlWindow::ControlWindow(atv::Knobs& knobs, atv::ChanSetting& channel,
   addKnobControl("horizontalDesync",           miscContent, miscGrid, miscRow++);
   addKnobControl("shrinkpulseProbability",     miscContent, miscGrid, miscRow++);
   addKnobControl("channelChangeCycles",        miscContent, miscGrid, miscRow++);
-  addKnobControl("lineSharpness",              miscContent, miscGrid, miscRow++);
-  addKnobControl("useLanczos4",              miscContent, miscGrid, miscRow++);
 
   layout->addWidget(miscGroupBox);
+
+  QGroupBox* rayGroupBox = new CollapsibleGroupBox("Ray", centralWidget);
+  QWidget* rayContent = static_cast<CollapsibleGroupBox*>(rayGroupBox)->contentWidget();
+  QVBoxLayout* rayLayout = new QVBoxLayout(rayContent);
+
+  QGridLayout* rayGrid = new QGridLayout();
+  rayLayout->addLayout(rayGrid);
+
+  int rayRow = 0;
+
+  addKnobControl("lineSharpness",           rayContent, rayGrid, rayRow++);
+  addKnobControl("useLanczos4",             rayContent, rayGrid, rayRow++);
+  addKnobControl("useRampForMaskIntensity", rayContent, rayGrid, rayRow++);
+
+  layout->addWidget(rayGroupBox);
 
   channelGroupBox = new CollapsibleGroupBox("Channel", centralWidget);
   channelContentWidget = static_cast<CollapsibleGroupBox*>(channelGroupBox)->contentWidget();
