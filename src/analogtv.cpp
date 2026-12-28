@@ -207,14 +207,12 @@ void AnalogTV::configureSize(int _outWidth, int _outHeight)
 }
 
 AnalogTV::AnalogTV(uint64_t seed) :
-  agclevel(),
 
   usewidth(),
   useheight(),
   outWidth(),
   outHeight(),
 
-  shrinkpulse(),
   crtload(),
   gamma_correction_table(),
 
@@ -252,8 +250,6 @@ AnalogTV::AnalogTV(uint64_t seed) :
 
   rawRgbBuffer()
 {
-  this->shrinkpulse = -1;
-
   for (int i = 0; i < ANALOGTV_CV_MAX; i++)
   {
     int intensity = (int)(pow(i / 256.0, 0.8) * 65535.0); /* gamma correction */
@@ -308,7 +304,9 @@ AnalogTV::AnalogTV(uint64_t seed) :
 
 */
 
-void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, double cb_phase_line[4], unsigned int signal_offset, int start, int end,
+void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, double cb_phase_line[4],
+                           unsigned int signal_offset, int start, int end,
+                           float agclevel,
                            std::vector<analogtv_yiq_s>& it_yiq) const
 {
   enum {MAXDELAY=32};
@@ -362,7 +360,7 @@ void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, double cb_phase_
        Delay about 2 */
 
     float sig = rx_signal[i + signal_offset];
-    delay[(delayPtr + 0) % MAXDELAY] = sig * 0.0469904257251935f * this->agclevel;
+    delay[(delayPtr + 0) % MAXDELAY] = sig * 0.0469904257251935f * agclevel;
     delay[(delayPtr + 8) % MAXDELAY] = +1.0f*(delay[(delayPtr + 6) % MAXDELAY] + delay[(delayPtr + 0) % MAXDELAY])
                                        +4.0f*(delay[(delayPtr + 5) % MAXDELAY] + delay[(delayPtr + 1) % MAXDELAY])
                                        +7.0f*(delay[(delayPtr + 4) % MAXDELAY] + delay[(delayPtr + 2) % MAXDELAY])
@@ -413,7 +411,7 @@ void AnalogTV::ntsc_to_yiq(const std::vector<float>& rx_signal, double cb_phase_
 }
 
 
-void AnalogTV::sync(const std::vector<float>& rx_signal)
+void AnalogTV::sync(const std::vector<float>& rx_signal, float agclevel)
 {
   float osc, filt;
 
@@ -429,7 +427,7 @@ void AnalogTV::sync(const std::vector<float>& rx_signal)
     {
       filt += rx_signal[lineno * ANALOGTV_H + j];
     }
-    filt *= this->agclevel;
+    filt *= agclevel;
 
     osc = (float)(ANALOGTV_V + i)/(float)ANALOGTV_V;
 
@@ -456,7 +454,7 @@ void AnalogTV::sync(const std::vector<float>& rx_signal)
         filt = ( rx_signal[sidx + i - 3] +
                  rx_signal[sidx + i - 2] +
                  rx_signal[sidx + i - 1] +
-                 rx_signal[sidx + i - 0] ) * this->agclevel;
+                 rx_signal[sidx + i - 0] ) * agclevel;
 
         if (osc >= 1.005f + 0.0001f*filt)
           break;
@@ -478,31 +476,24 @@ void AnalogTV::sync(const std::vector<float>& rx_signal)
       for (int i = ANALOGTV_CB_START + 8*ANALOGTV_SCALE; i < ANALOGTV_CB_START + (36-8)*ANALOGTV_SCALE; i++)
       {
         this->cb_phase[i&3] = this->cb_phase[i&3] * (1.0f - 1.0f/128.0f) +
-                              rx_signal[lineno*ANALOGTV_H + (this->cur_hsync & ~3) + i] * this->agclevel * (1.0f/128.0f);
+                              rx_signal[lineno*ANALOGTV_H + (this->cur_hsync & ~3) + i] * agclevel * (1.0f/128.0f);
       }
     }
 
+    float tot=0.1f;
+    float cbgain;
+
+    for (int i = 0; i < 4; i++)
     {
-      float tot=0.1f;
-      float cbgain;
-
-      for (int i = 0; i < 4; i++)
-      {
-        tot += (float)(this->cb_phase[i] * this->cb_phase[i]);
-      }
-      cbgain = 32.0f/sqrtf(tot);
-
-      for (int i = 0; i < 4; i++)
-      {
-        this->line_cb_phase[lineno][i] = this->cb_phase[i]*cbgain;
-      }
+      tot += (float)(this->cb_phase[i] * this->cb_phase[i]);
     }
+    cbgain = 32.0f/sqrtf(tot);
 
-    // printf("hs=%d cb=[%0.3f %0.3f %0.3f %0.3f]\n",
-    //               cur_hsync,
-    //               this->cb_phase[0], this->cb_phase[1],
-    //               this->cb_phase[2], this->cb_phase[3]);
-
+    for (int i = 0; i < 4; i++)
+    {
+      this->line_cb_phase[lineno][i] = this->cb_phase[i]*cbgain;
+    }
+    
     /* if (ya_random()%2000==0) cur_hsync=ya_random()%ANALOGTV_H; */
   }
 }
@@ -655,7 +646,7 @@ void Receiver::add_signal(const AnalogReception& rec, unsigned start, unsigned e
 
 // AnalogTV::blast_imagerow was removed
 
-void AnalogTV::parallel_for_get_raw_rgb(const cv::Range& range, const std::vector<float>& rx_signal)
+void AnalogTV::parallel_for_get_raw_rgb(const cv::Range& range, const std::vector<float>& rx_signal, float agclevel)
 {
   // from ANALOGTV_TOP to ANALOGTV_BOT
   for (int lineno = range.start; lineno < range.end; lineno++)
@@ -694,7 +685,7 @@ void AnalogTV::parallel_for_get_raw_rgb(const cv::Range& range, const std::vecto
     assert(scanstart_i>=0);
 
     std::vector<analogtv_yiq_s> yiq(ANALOGTV_PIC_LEN + 10);
-    this->ntsc_to_yiq(rx_signal, this->line_cb_phase[lineno], signal_offset, (scanstart_i>>16)-10, (scanend_i>>16)+10, yiq);
+    this->ntsc_to_yiq(rx_signal, this->line_cb_phase[lineno], signal_offset, (scanstart_i>>16)-10, (scanend_i>>16)+10, agclevel, yiq);
 
     // 1024 scaling for gamma correction table
     // height_scale compensates ray density changes due to vertical scaling
@@ -1008,17 +999,19 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   }
 
   /* let's leave it to process shrinkpulse */
+  int shrinkpulse = -1;
   if (this->rng() % 100 < this->shrinkpulse_probability * 100)
   {
-    this->shrinkpulse = this->rng() % ANALOGTV_V;
+    shrinkpulse = this->rng() % ANALOGTV_V;
   }
 
+  float agclevel = 0.0f;
   if (std::abs(rx_signal_level) > std::numeric_limits<double>::epsilon())
   {
-    this->agclevel = (float)(1.0/rx_signal_level);
+    agclevel = (float)(1.0/rx_signal_level);
   }
 
-  this->sync(rx_signal);
+  this->sync(rx_signal, agclevel);
 
   auto sync_time = std::chrono::high_resolution_clock::now();
 
@@ -1068,11 +1061,11 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
 
   for (int lineno = first_line; lineno < last_line; lineno++)
   {
-    if (lineno == this->shrinkpulse)
+    if (lineno == shrinkpulse)
     {
       baseload += 0.4;
       /*bigloadchange=1;*/
-      this->shrinkpulse=-1;
+      shrinkpulse=-1;
     }
 
     /*
@@ -1116,7 +1109,7 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
     {
       totsignal += rx_signal[i];
     }
-    totsignal *= this->agclevel;
+    totsignal *= agclevel;
 
     const int squeeze_bottom_line = (int)(ANALOGTV_VISLINES * 0.92);
     int slineno = lineno - ANALOGTV_TOP;
@@ -1134,9 +1127,9 @@ void AnalogTV::draw_signal(const std::vector<float>& rx_signal, double rx_signal
   
   this->rawRgbBuffer.setTo(cv::Scalar::all(0));
 
-  cv::parallel_for_(cv::Range(first_line, last_line), [this, &rx_signal](const cv::Range& r)
+  cv::parallel_for_(cv::Range(first_line, last_line), [this, &rx_signal, agclevel](const cv::Range& r)
   {
-    this->parallel_for_get_raw_rgb(r, rx_signal);
+    this->parallel_for_get_raw_rgb(r, rx_signal, agclevel);
   });
 
   auto get_raw_rgb_time = std::chrono::high_resolution_clock::now();

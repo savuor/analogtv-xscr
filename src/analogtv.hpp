@@ -231,13 +231,9 @@ private:
 
   // these params are set and used internally
 
-  float agclevel;
-
   int usewidth, useheight;
 
   int outWidth, outHeight;
-
-  int shrinkpulse;
 
   float crtload[ANALOGTV_V];
 
@@ -318,10 +314,11 @@ private:
   };
 
   void  ntsc_to_yiq(const std::vector<float>& rx_signal, double line_cb_phase[4], unsigned int signal_offset, int start, int end,
+                    float agclevel,
                     std::vector<analogtv_yiq_s>& it_yiq) const;
-  void  sync(const std::vector<float>& rx_signal);
+  void  sync(const std::vector<float>& rx_signal, float agclevel);
 
-  void parallel_for_get_raw_rgb(const cv::Range& range, const std::vector<float>& rx_signal);
+  void parallel_for_get_raw_rgb(const cv::Range& range, const std::vector<float>& rx_signal, float agclevel);
 };
 
 
