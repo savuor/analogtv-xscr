@@ -1,6 +1,7 @@
 /* Analog TV TOP - TouchDesigner wrapper around the analogtv engine from src/ */
 
 #include "AnalogTVTOP.h"
+#include "control.hpp"
 
 #include <opencv2/core.hpp>
 
@@ -74,6 +75,27 @@ static void addToggleParam(OP_ParameterManager* manager, const std::string& name
 	p.page = page;
 	p.defaultValues[0] = defaultValue ? 1.0 : 0.0;
 	manager->appendToggle(p);
+}
+
+// Adds a parameter whose data type, min, max and default value are taken from the properties.
+// The label is the property description unless one is given explicitly.
+static void addPropertyParam(OP_ParameterManager* manager, const atv::Properties& properties, const char* key,
+	const std::string& name, const char* page, const char* explicitLabel = nullptr)
+{
+	const atv::PropertyInfo& info = properties.at(key);
+	const char* label = explicitLabel ? explicitLabel : info.description.c_str();
+	switch (info.type)
+	{
+	case atv::PropertyType::Double:
+		addFloatParam(manager, name, label, page, info.defaultValue, info.min, info.max);
+		break;
+	case atv::PropertyType::Int:
+		addIntParam(manager, name, label, page, int(info.defaultValue), int(info.min), int(info.max));
+		break;
+	case atv::PropertyType::Bool:
+		addToggleParam(manager, name, label, page, info.defaultValue != 0.0);
+		break;
+	}
 }
 
 extern "C"
@@ -319,28 +341,36 @@ AnalogTVTOP::execute(TOP_Output* output, const OP_Inputs* inputs, void* /* reser
 void
 AnalogTVTOP::setupParameters(OP_ParameterManager* manager, void* /* reserved1 */)
 {
-	//TODO: min, max and default values are given in knobs properties, can be obtained from there instead of hardcoding here
+	// Min, max and default values of the common settings are taken from the knobs properties
+	const atv::Knobs knobs;
 
 	// Common settings of the analog TV
 	const char* page = "TV";
-	// Color settings
-	addFloatParam(manager, "Tint", "Tint", page, 5.0, 0.0, 360.0);
-	addFloatParam(manager, "Color", "Color", page, 0.7, 0.0, 5.0);
-	addFloatParam(manager, "Brightness", "Brightness", page, 1.5, -0.75, 1.5);
-	addFloatParam(manager, "Contrast", "Contrast", page, 1.5, 0.0, 5.0);
-	// TV geometry settings
-	addFloatParam(manager, "Tvwidth", "Width", page, 1.0, 0.5, 2.0);
-	addFloatParam(manager, "Tvheight", "Height", page, 1.0, 0.5, 2.0);
-	addFloatParam(manager, "Squish", "Squish", page, 0.0, 0.0, 1.0);
-	addFloatParam(manager, "Squeezebottom", "Squeeze bottom", page, 0.0, -1.0, 4.0);
-	// Miscellaneous settings
-	addFloatParam(manager, "Shrinkprob", "Shrink pulse probability", page, 0.01, 0.0, 1.0);
-	addToggleParam(manager, "Flutter", "Use flutter horizontal desync", page, false);
-	addFloatParam(manager, "Hdesync", "Horizontal desync", page, 0.0, -5.0, 5.0);
-	addIntParam(manager, "Chcycles", "Channel change cycles", page, 200000, 0, 1000000);
-	addFloatParam(manager, "Linesharpness", "Line sharpness", page, 1.0, 0.1, 2.0);
-	addToggleParam(manager, "Uselanczos4", "Use Lanczos4", page, true);
-	addToggleParam(manager, "Userampformaskintensity", "Use Ramp For Mask Intensity", page, true);
+	
+	const std::pair<const char*, const char*> commonParams[] = {
+		// Color settings
+		{"tint", "Tint"},
+		{"color", "Color"},
+		{"brightness", "Brightness"},
+		{"contrast", "Contrast"},
+		// TV geometry settings
+		{"width", "Tvwidth"},
+		{"height", "Tvheight"},
+		{"squish", "Squish"},
+		{"squeezeBottom", "Squeezebottom"},
+		// Miscellaneous settings
+		{"shrinkpulseProbability", "Shrinkprob"},
+		{"useFlutterHorizontalDesync", "Flutter"},
+		{"horizontalDesync", "Hdesync"},
+		{"channelChangeCycles", "Chcycles"},
+		{"lineSharpness", "Linesharpness"},
+		{"useLanczos4", "Uselanczos4"},
+		{"useRampForMaskIntensity", "Userampformaskintensity"}
+	};
+
+	for (const auto& [key, name] : commonParams)
+		addPropertyParam(manager, knobs.properties, key, name, page);
+
 
 	// Pulses: switch channel (one-frame event) and restart the turn-on effect
 	OP_NumericParameter switchPulse;
@@ -355,31 +385,43 @@ AnalogTVTOP::setupParameters(OP_ParameterManager* manager, void* /* reserved1 */
 	turnOnPulse.page = page;
 	manager->appendPulse(turnOnPulse);
 
-	// Per-channel noise
+	// Per-channel noise, taken from the channel settings properties
+	const atv::ChanSetting channelSetting;
 	for (int channel = 0; channel < 2; ++channel)
 	{
-		addFloatParam(manager, kNoiseParam[channel], kNoiseLabel[channel], page, 0.04, 0.0, 5.0);
+		addPropertyParam(manager, channelSetting.properties, "noise_level", kNoiseParam[channel], page, kNoiseLabel[channel]);
 	}
 
-	// Per-input reception settings
+	// Per-input reception settings, taken from the reception properties
+	const atv::AnalogReception reception;
+	// Per-source settings are the same for all sources, taken from the base atv::Source properties
+	const atv::BarsSource source;
+	const std::pair<const char*, const char*> receptionParams[] = {
+		{"level", "level"},
+		{"multipath", "multipath"},
+		{"ofs", "ofs"},
+		{"freqerr", "freqerr"},
+		{"hfloss_enable", "hfloss"},
+	};
+	const std::pair<const char*, const char*> sourceParams[] = {
+		{"do_ssavi", "dossavi"},
+		{"do_cb", "docb"},
+		{"filter_enabled", "filterenabled"},
+		{"vertical_smoothing", "verticalsmoothing"},
+		{"displayTimestamp", "displaytimestamp"},
+		{"vertUnderscan", "vertunderscan"},
+		{"horizUnderscan", "horizunderscan"},
+		{"lineOverscan", "lineoverscan"},
+	};
 	for (int index = 0; index < kNumInputs; ++index)
 	{
 		const char* ipage = kInputPage[index];
-		addFloatParam(manager, inputParam(index, "level"), "Level", ipage, 0.3, 0.01, 2.0);	
-		addFloatParam(manager, inputParam(index, "multipath"), "Multipath", ipage, 0.0, 0.0, 1.0);	
-		addFloatParam(manager, inputParam(index, "ofs"), "Offset", ipage, 0.0, 0.0, double(atv::ANALOGTV_SIGNAL_LEN) - 1.0);
-		addFloatParam(manager, inputParam(index, "freqerr"), "Frequency error", ipage, 0.0, -3.0, 3.0);
-		addToggleParam(manager, inputParam(index, "hfloss"), "Enable hfloss (for multipath)", ipage, false);
+		for (const auto& [key, suffix] : receptionParams)
+			addPropertyParam(manager, reception.properties, key, inputParam(index, suffix), ipage);
 
-		// Per-source settings, defaults are those of atv::Source
-		addToggleParam(manager, inputParam(index, "dossavi"), "Apply SSAVI", ipage, false);
-		addToggleParam(manager, inputParam(index, "docb"), "Apply color burst", ipage, true);
-		addToggleParam(manager, inputParam(index, "filterenabled"), "Filter enabled", ipage, true);
-		addToggleParam(manager, inputParam(index, "verticalsmoothing"), "Vertical smoothing", ipage, true);		
-		addToggleParam(manager, inputParam(index, "displaytimestamp"), "Display timestamp", ipage, false);
-		addFloatParam(manager, inputParam(index, "vertunderscan"), "Vertical underscan", ipage, 1.0, 0.1, 2.0);
-		addFloatParam(manager, inputParam(index, "horizunderscan"), "Horizontal underscan", ipage, 1.0, 0.1, 2.0);
-		addIntParam(manager, inputParam(index, "lineoverscan"), "Line overscan", ipage, 0, 0, 100);
+		// Per-source settings, taken from the source properties
+		for (const auto& [key, suffix] : sourceParams)
+			addPropertyParam(manager, source.properties, key, inputParam(index, suffix), ipage);
 	}
 }
 
