@@ -231,16 +231,16 @@ void ImageSource::setEmptyPlaceholder()
   cv::Size szOsd = cv::getTextSize(text, cv::FONT_HERSHEY_PLAIN, scale, 1, &baseline);
   cv::Mat osd(szOsd.height + baseline, szOsd.width, CV_8UC4, cv::Scalar(128, 64, 0, 255));
   cv::putText(osd, text, {0, osd.rows - baseline}, cv::FONT_HERSHEY_PLAIN, scale, cv::Scalar::all(255), 1);
-  cv::Mat resized;
-  cv::resize(osd, resized, {}, signalStretch, 1.0);
-  const cv::Point textOrg((outSize.width  - resized.cols) / 2,
-                          (outSize.height - resized.rows) / 2);
-  // the text can be larger than a small frame: only the visible part is copied
-  const cv::Rect visible = cv::Rect(textOrg, resized.size()) & cv::Rect(cv::Point(), outSize);
-  if (!visible.empty())
+  if (osd.cols > outSize.width || osd.rows > outSize.height)
   {
-    resized(visible - textOrg).copyTo(this->img(visible));
+    const double fit = std::min(static_cast<double>(outSize.width) / osd.cols,
+                                static_cast<double>(outSize.height) / osd.rows);
+    cv::resize(osd, osd, cv::Size(std::max(1, static_cast<int>(osd.cols * fit)),
+                                  std::max(1, static_cast<int>(osd.rows * fit))));
   }
+  const cv::Point textOrg((outSize.width  - osd.cols) / 2,
+                          (outSize.height - osd.rows) / 2);
+  osd.copyTo(this->img(cv::Rect(textOrg, osd.size())));
 
   this->needResize = true;
 }
