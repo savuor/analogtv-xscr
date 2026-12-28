@@ -493,8 +493,12 @@ void AnalogTV::sync(const std::vector<float>& rx_signal, float agclevel)
     {
       this->line_cb_phase[lineno][i] = this->cb_phase[i]*cbgain;
     }
-    
-    /* if (ya_random()%2000==0) cur_hsync=ya_random()%ANALOGTV_H; */
+
+    // turning this thing on will make a subtle horizontal sync jitter
+    // if (this->rng() % 2000 == 0)
+    // {
+    //   this->cur_hsync += this->rng() % (ANALOGTV_H / 32);
+    // }
   }
 }
 
